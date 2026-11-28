@@ -164,6 +164,7 @@ end
 
 local tags_allowed = {
   ["fzf-lua"] = true,
+  ["gitsigns.nvim"] = true,
   ["jupytext.nvim"] = true,
   ["lazy.nvim"] = true,
   ["mini.icons"] = true,
@@ -174,6 +175,7 @@ local tags_allowed = {
   ["oil.nvim"] = true,
   ["otter.nvim"] = true,
   ["tokyonight.nvim"] = true,
+  ["vim-fugitive"] = true,
   ["which-key.nvim"] = true,
 }
 

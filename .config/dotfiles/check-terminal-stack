@@ -2596,13 +2596,13 @@ hardened_plugin_git() {
     -C "$hardened_git_checkout" "$@"
 }
 
-approved_nvim_plugins='fzf-lua image.nvim jupytext.nvim lazy.nvim mini.icons mini.pairs mini.starter mini.surround molten-nvim nvim-treesitter oil.nvim otter.nvim quarto-nvim smart-splits.nvim tokyonight.nvim which-key.nvim'
+approved_nvim_plugins='fzf-lua gitsigns.nvim image.nvim jupytext.nvim lazy.nvim mini.icons mini.pairs mini.starter mini.surround molten-nvim nvim-treesitter oil.nvim otter.nvim quarto-nvim smart-splits.nvim tokyonight.nvim vim-fugitive which-key.nvim'
 
 nvim_lock_is_exact() {
   [ "$#" -eq 1 ] || return 2
 
   jq -e '
-    keys == ["fzf-lua", "image.nvim", "jupytext.nvim", "lazy.nvim", "mini.icons", "mini.pairs", "mini.starter", "mini.surround", "molten-nvim", "nvim-treesitter", "oil.nvim", "otter.nvim", "quarto-nvim", "smart-splits.nvim", "tokyonight.nvim", "which-key.nvim"]
+    keys == ["fzf-lua", "gitsigns.nvim", "image.nvim", "jupytext.nvim", "lazy.nvim", "mini.icons", "mini.pairs", "mini.starter", "mini.surround", "molten-nvim", "nvim-treesitter", "oil.nvim", "otter.nvim", "quarto-nvim", "smart-splits.nvim", "tokyonight.nvim", "vim-fugitive", "which-key.nvim"]
     and all(.[];
       if type == "object" then
         ((.commit? | type) == "string")
@@ -2740,6 +2740,9 @@ nvim_plugin_generated_tags_are_exact() {
     fzf-lua)
       nvim_tags_sources='doc/fzf-lua-opts.txt doc/fzf-lua.txt'
       ;;
+    gitsigns.nvim)
+      nvim_tags_sources='doc/gitsigns.txt'
+      ;;
     jupytext.nvim)
       nvim_tags_sources='doc/jupytext.txt'
       ;;
@@ -2766,6 +2769,9 @@ nvim_plugin_generated_tags_are_exact() {
       ;;
     tokyonight.nvim)
       nvim_tags_sources='doc/tokyonight.nvim.txt'
+      ;;
+    vim-fugitive)
+      nvim_tags_sources='doc/fugitive.txt'
       ;;
     which-key.nvim)
       nvim_tags_sources='doc/which-key.nvim.txt'
@@ -2917,7 +2923,7 @@ nvim_plugin_source_is_exact() {
   fi
 
   case "$nvim_source_name" in
-    lazy.nvim|fzf-lua|jupytext.nvim|oil.nvim|otter.nvim|nvim-treesitter|tokyonight.nvim|which-key.nvim)
+    lazy.nvim|fzf-lua|gitsigns.nvim|jupytext.nvim|oil.nvim|otter.nvim|nvim-treesitter|tokyonight.nvim|vim-fugitive|which-key.nvim)
       nvim_source_expected_status='!! doc/tags'
       ;;
     mini.icons|mini.pairs|mini.starter|mini.surround)
@@ -3011,6 +3017,7 @@ nvim_trust_write_lock_fixture() {
   printf '%s\n' \
     '{' \
     '  "fzf-lua": {"branch":"main","commit":"28440c741e927592877514fba3db21eb188caec8"},' \
+    '  "gitsigns.nvim": {"branch":"main","commit":"ea38d317af34f8ffcfbaf0f0dcc1471736661a4c"},' \
     '  "image.nvim": {"commit":"da2be65c153ba15a14a342b05591652a6df70d58"},' \
     '  "jupytext.nvim": {"commit":"2e86acfa4345f611c86f57116db0c06ffecb721d"},' \
     '  "lazy.nvim": {"branch":"main","commit":"306a05526ada86a7b30af95c5cc81ffba93fef97"},' \
@@ -3025,6 +3032,7 @@ nvim_trust_write_lock_fixture() {
     '  "quarto-nvim": {"commit":"17f1e5d664bc615478230dc0240666329efacf9b"},' \
     '  "smart-splits.nvim": {"branch":"master","commit":"ba2850ff3d3b09785a7105c69d06a12117d4b97d"},' \
     '  "tokyonight.nvim": {"branch":"main","commit":"545d72cde6400835d895160ecb5853874fd5156d"},' \
+    '  "vim-fugitive": {"branch":"master","commit":"3b753cf8c6a4dcde6edee8827d464ba9b8c4a6f0"},' \
     "$nvim_lock_fixture_which_key" \
     "$nvim_lock_fixture_extra" \
     '}' \
@@ -3173,7 +3181,7 @@ run_nvim_trust_self_test() {
     fi
   done
   nvim_trust_expect_accept \
-    "exact sixteen-object lock is accepted" \
+    "exact eighteen-object lock is accepted" \
     nvim_lock_is_exact "$check_tmp/nvim-lock-valid.json" || true
   nvim_trust_expect_reject \
     "extra lock key is rejected" \
@@ -6724,6 +6732,7 @@ for static_lint_file in \
   "$nvim_root/lua/parquet/tool.lua" \
   "$nvim_root/lua/parquet/viewer.lua" \
   "$nvim_root/lua/plugins/editing.lua" \
+  "$nvim_root/lua/plugins/git.lua" \
   "$nvim_root/lua/plugins/key-helper.lua" \
   "$nvim_root/lua/plugins/navigation.lua" \
   "$nvim_root/lua/plugins/notebook.lua" \
@@ -6748,6 +6757,7 @@ for static_lint_file in \
   "$nvim_root/tests/data_query_workflow.lua" \
   "$nvim_root/tests/editing.lua" \
   "$nvim_root/tests/foundation.lua" \
+  "$nvim_root/tests/git.lua" \
   "$nvim_root/tests/key_helper.lua" \
   "$nvim_root/tests/lsp.lua" \
   "$nvim_root/tests/clipboard_history.lua" \
@@ -11551,6 +11561,7 @@ for nvim_file in \
   "$nvim_root/lua/navigation/location_pin_picker.lua" \
   "$nvim_root/lua/navigation/location_pins.lua" \
   "$nvim_root/lua/plugins/editing.lua" \
+  "$nvim_root/lua/plugins/git.lua" \
   "$nvim_root/lua/plugins/key-helper.lua" \
   "$nvim_root/lua/plugins/navigation.lua" \
   "$nvim_root/lua/plugins/notebook.lua" \
@@ -11577,6 +11588,7 @@ for nvim_file in \
   "$nvim_root/tests/data_query_workflow.lua" \
   "$nvim_root/tests/editing.lua" \
   "$nvim_root/tests/foundation.lua" \
+  "$nvim_root/tests/git.lua" \
   "$nvim_root/tests/key_helper.lua" \
   "$nvim_root/tests/lsp.lua" \
   "$nvim_root/tests/clipboard_history.lua" \
@@ -11642,13 +11654,13 @@ if command -v jq >/dev/null 2>&1 \
   && nvim_lock_project_managed "$lock_source_path" "$managed_lock_path"; then
   lock_valid=true
   if nvim_lock_is_exact "$lock_source_path"; then
-    pass "Neovim lockfile contains exactly sixteen object-valued pinned plugins"
+    pass "Neovim lockfile contains exactly eighteen object-valued pinned plugins"
   else
     lock_has_extra_plugins=true
-    pass "Neovim managed lock projection contains exactly sixteen object-valued pinned plugins"
+    pass "Neovim managed lock projection contains exactly eighteen object-valued pinned plugins"
   fi
 else
-  fail "Neovim lockfile must contain all sixteen managed plugin objects with valid pinned commits"
+  fail "Neovim lockfile must contain all eighteen managed plugin objects with valid pinned commits"
 fi
 
 if [ "$lock_valid" = true ] && [ "$plugins_ready" = true ]; then
@@ -11689,7 +11701,7 @@ if [ "$nvim_config_ready" = true ] \
   && [ "$plugin_worktrees_clean" = true ]; then
   if [ "$lock_has_extra_plugins" = false ]; then
     plugins_trusted=true
-    pass "Neovim sixteen-plugin revision and source trust gate satisfied"
+    pass "Neovim eighteen-plugin revision and source trust gate satisfied"
   else
     warn "Partial Neovim validation: managed plugin revisions and sources passed; extra local plugins remain unvalidated and configured runtime checks are skipped"
   fi
@@ -11986,7 +11998,7 @@ if [ "$nvim_config_ready" = true ] && [ "$plugins_trusted" = true ] && command -
     -c 'lua for _, name in ipairs({ "platform", "foundation", "key_helper" }) do dofile(vim.fs.joinpath(vim.env.DOTFILES_NVIM_ROOT, "tests", name .. ".lua")) end' \
     -c "luafile $nvim_root/tests/completion.lua" \
     -c "luafile $nvim_root/tests/editing.lua" \
-    -c 'lua for _, name in ipairs({ "navigation", "oil_workspace", "location_pin_picker" }) do dofile(vim.fs.joinpath(vim.env.DOTFILES_NVIM_ROOT, "tests", name .. ".lua")) end' \
+    -c 'lua for _, name in ipairs({ "navigation", "oil_workspace", "location_pin_picker", "git" }) do dofile(vim.fs.joinpath(vim.env.DOTFILES_NVIM_ROOT, "tests", name .. ".lua")) end' \
     -c "luafile $nvim_root/tests/statusline.lua" \
     -c 'lua for _, name in ipairs({ "startup_git", "startup_layout", "startup" }) do dofile(vim.fs.joinpath(vim.env.DOTFILES_NVIM_ROOT, "tests", name .. ".lua")) end' \
     -c 'lua for _, name in ipairs({ "bashls", "gopls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" }) do assert(#vim.lsp.get_clients({ name = name, _uninitialized = true }) == 0, name .. " client spawned during configured foundation assertions") end' \
@@ -11995,7 +12007,7 @@ if [ "$nvim_config_ready" = true ] && [ "$plugins_trusted" = true ] && command -
     && data_query_processes_absent \
       "$XDG_CACHE_HOME/nvim/dotfiles-data-query" \
       "$check_tmp/nvim-passive-processes.txt"; then
-    pass "Neovim platform, native Bash, JSON, Lua, Python, TOML, and YAML LSP startup and completion, clipboard history mappings and commands, navigation, TokyoNight, Treesitter, parser, FzfLua, Oil, MiniIcons, MiniPairs, MiniStarter, MiniSurround, WhichKey, smart-splits, statusline, and startup assertions pass"
+    pass "Neovim platform, native Bash, JSON, Lua, Python, TOML, and YAML LSP startup and completion, clipboard history mappings and commands, navigation, TokyoNight, Treesitter, parser, FzfLua, Oil, MiniIcons, MiniPairs, MiniStarter, MiniSurround, WhichKey, smart-splits, statusline, startup, Fugitive, and Gitsigns assertions pass"
   else
     sed 's/^/      /' "$check_tmp/nvim-tests.txt" >&2
     fail "Neovim headless foundation assertions failed"

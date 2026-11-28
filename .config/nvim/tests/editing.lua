@@ -355,7 +355,7 @@ local plugin_source_test =
   table.concat(vim.fn.readfile(vim.fs.joinpath(nvim_root, "tests", "plugin_source.lua")), "\n")
 
 for _, fragment in ipairs({
-  'keys == ["fzf-lua", "image.nvim", "jupytext.nvim", "lazy.nvim", "mini.icons", "mini.pairs", "mini.starter", "mini.surround", "molten-nvim", "nvim-treesitter", "oil.nvim", "otter.nvim", "quarto-nvim", "smart-splits.nvim", "tokyonight.nvim", "which-key.nvim"]',
+  'keys == ["fzf-lua", "gitsigns.nvim", "image.nvim", "jupytext.nvim", "lazy.nvim", "mini.icons", "mini.pairs", "mini.starter", "mini.surround", "molten-nvim", "nvim-treesitter", "oil.nvim", "otter.nvim", "quarto-nvim", "smart-splits.nvim", "tokyonight.nvim", "vim-fugitive", "which-key.nvim"]',
   '"$nvim_root/lua/editing/buffers.lua"',
   '"$nvim_root/lua/parquet/health.lua"',
   '"$nvim_root/lua/parquet/tool.lua"',
@@ -385,7 +385,7 @@ for _, fragment in ipairs({
   '"mini.pairs": {"branch":"main","commit":"4a014143fcb4e9df26198ccb3ecff3b9e77a048c"}',
   '"mini.starter": {"branch":"main","commit":"2222222222222222222222222222222222222222"}',
   '"mini.surround": {"branch":"main","commit":"580e4cb98c5900d9fe743865fb5a5b2178b4ab18"}',
-  "approved_nvim_plugins='fzf-lua image.nvim jupytext.nvim lazy.nvim mini.icons mini.pairs mini.starter mini.surround molten-nvim nvim-treesitter oil.nvim otter.nvim quarto-nvim smart-splits.nvim tokyonight.nvim which-key.nvim'",
+  "approved_nvim_plugins='fzf-lua gitsigns.nvim image.nvim jupytext.nvim lazy.nvim mini.icons mini.pairs mini.starter mini.surround molten-nvim nvim-treesitter oil.nvim otter.nvim quarto-nvim smart-splits.nvim tokyonight.nvim vim-fugitive which-key.nvim'",
   "DOTFILES_REQUIRE_EDITING_PLUGINS=1",
   '-c "luafile $nvim_root/tests/editing.lua"',
   "visidata==3.4",
@@ -412,8 +412,8 @@ for _, fragment in ipairs({
   "data_query_reap_owned_processes",
   "data_query_cache_parent_is_empty",
   "os.O_WRONLY|os.O_CREAT|os.O_EXCL",
-  "Neovim lockfile contains exactly sixteen object-valued pinned plugins",
-  "Neovim sixteen-plugin revision and source trust gate satisfied",
+  "Neovim lockfile contains exactly eighteen object-valued pinned plugins",
+  "Neovim eighteen-plugin revision and source trust gate satisfied",
 }) do
   assert(
     checker_source:find(fragment, 1, true),
