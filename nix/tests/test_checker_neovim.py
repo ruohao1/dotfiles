@@ -10,9 +10,9 @@ import unittest
 
 SOURCE = Path(__file__).resolve().parents[2]
 CHECKER = (SOURCE / '.config/dotfiles/check-terminal-stack').read_text()
-NAMES = ('fzf-lua image.nvim jupytext.nvim lazy.nvim mini.icons mini.pairs '
+NAMES = ('fzf-lua gitsigns.nvim image.nvim jupytext.nvim lazy.nvim mini.icons mini.pairs '
          'mini.starter mini.surround molten-nvim nvim-treesitter oil.nvim '
-         'otter.nvim quarto-nvim smart-splits.nvim tokyonight.nvim which-key.nvim').split()
+         'otter.nvim quarto-nvim smart-splits.nvim tokyonight.nvim vim-fugitive which-key.nvim').split()
 
 
 def section(start, end):

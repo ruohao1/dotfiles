@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open Fugitive status with `Space g g`. Preview a Git hunk inline with
+  `Space g p`. Stage a hunk or selected lines with `Space g s`.
 - Include Go and `gopls` in native and Nix setup so Neovim can jump to Go definitions on a fresh install.
 - Use Tree-sitter to highlight Go files in Neovim.
 - Show each untracked directory and its Git status on one row in the Neovim starter.

@@ -42,6 +42,7 @@ return {
         { "<leader>b", group = "Buffers", mode = "n" },
         { "<leader>c", group = "Code", mode = { "n", "x" } },
         { "<leader>f", group = "Find", mode = "n" },
+        { "<leader>g", group = "Git", mode = { "n", "x" } },
         { "<leader>h", group = "Line pins", mode = "n" },
         { "<leader>j", group = "Notebook", mode = { "n", "x" } },
         { "<leader>t", group = "Toggle", mode = "n" },
