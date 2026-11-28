@@ -589,21 +589,12 @@ tmux_status_jobs_are_exact() {
       ;;
   esac
 
-  # Encode only the known literal through the same version-specific print transport.
-  # shellcheck disable=SC2016  # l: prevents expansion or execution of the exact job key.
-  TMUX_EXPECTED_STATUS_JOB=$(tmux -S "$tmux_audit_socket" display-message -p \
-    '#{l:#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile #{?#{e|>=:#{client_width},120},wide,#{?#{e|>=:#{client_width},100},medium,compact}})}') || return 1
-  TMUX_EXPECTED_UPDATE_JOB='#(command -v dotfiles-update >/dev/null 2>&1 && exec dotfiles-update status --tmux 2>/dev/null)'
-  export TMUX_EXPECTED_STATUS_JOB TMUX_EXPECTED_UPDATE_JOB
-
   printf '%s\034%s\034%s\034%s\034%s\034' \
     "$tmux_audit_left" "$tmux_audit_right" \
     "$tmux_audit_window" "$tmux_audit_current" "$tmux_audit_root" |
     LC_ALL=C awk '
       BEGIN {
         RS = sprintf("%c", 28)
-        expected = ENVIRON["TMUX_EXPECTED_STATUS_JOB"]
-        update = ENVIRON["TMUX_EXPECTED_UPDATE_JOB"]
       }
       {
         text = $0
@@ -642,28 +633,12 @@ tmux_status_jobs_are_exact() {
           }
 
           job = substr(text, start, cursor - start)
-          references++
-          keys[job] = 1
-          if (job != expected && job != update) {
-            print "altered executable tmux status job: " job
-            invalid = 1
-          }
+          print "forbidden executable tmux status job: " job
+          invalid = 1
         }
       }
-      END {
-        for (job in keys) unique++
-        if (references < 2) print "missing executable tmux status job"
-        if (unique != 2) print "tmux status contains " unique " unique executable job keys"
-        if (!(expected in keys)) print "tmux status does not contain the exact Git helper job key"
-        if (!(update in keys)) print "tmux status does not contain the exact updater job key"
-        if (invalid || references < 2 || unique != 2 || !(expected in keys) || !(update in keys))
-          exit 1
-      }
+      END { exit invalid }
     '
-  tmux_audit_status=$?
-
-  unset TMUX_EXPECTED_STATUS_JOB TMUX_EXPECTED_UPDATE_JOB
-  return "$tmux_audit_status"
 }
 
 tmux_status_assignment_manifest_is_exact() {
@@ -742,7 +717,6 @@ tmux_status_palette_is_exact() {
       allowed["#1A1B26"] = 1
       allowed["#a9b1d6"] = 1
       allowed["#787c99"] = 1
-      allowed["#24283b"] = 1
       allowed["#2A2F41"] = 1
       allowed["#7aa2f7"] = 1
       allowed["#7dcfff"] = 1
@@ -833,7 +807,6 @@ tmux_status_source_is_safe() {
 
   # shellcheck disable=SC2016  # These are byte-literal tmux format requirements.
   for tmux_status_required_fragment in \
-    '#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile #{?#{e|>=:#{client_width},120},wide,#{?#{e|>=:#{client_width},100},medium,compact}})' \
     '#{e|>=:#{client_width},80}' \
     '#{e|>=:#{client_width},100}' \
     '#{e|>=:#{client_width},120}' \
@@ -865,6 +838,7 @@ tmux_status_source_is_safe() {
   done
 
   for tmux_status_forbidden_fragment in \
+    '#(' \
     '#{@dotfiles_nvim_root}' \
     '#{@dotfiles_nvim_path}' \
     '#{pane_current_path}' \

@@ -1,4 +1,4 @@
-"""Render updater notices in private tmux clients; no updater network or activation."""
+"""Exercise the shared status bar with private tmux servers and clients."""
 import fcntl
 import os
 from pathlib import Path
@@ -9,7 +9,6 @@ import shutil
 import signal
 import struct
 import subprocess
-import sys
 import tempfile
 import termios
 import time
@@ -33,14 +32,15 @@ class UpdateTmuxTests(unittest.TestCase):
         self.bin.mkdir()
         summary = self.home / '.config/dotfiles/git-summary'
         summary.parent.mkdir(parents=True)
-        summary.write_text('#!/bin/sh\nexit 0\n')
-        summary.chmod(0o755)
+        self.calls = self.home / 'helper-calls'
+        self.calls.touch()
+        for helper in (summary, self.bin / 'dotfiles-update'):
+            helper.write_text('#!/bin/sh\nprintf "%s\\n" "$0" >> "$HOME/helper-calls"\n')
+            helper.chmod(0o755)
         self.env = {'HOME': str(self.home), 'PATH': str(self.bin) + ':' + os.environ.get('PATH', os.defpath),
                     'TERM': 'xterm-256color', 'LANG': 'C.UTF-8', 'SHELL': '/bin/sh'}
         self.tmux = shutil.which('tmux')
         self.socket = self.root / 's'
-        self.calls = self.root / 'calls'
-        self.release = self.root / 'release'
         self.client = None
         self.master = None
         self.output = bytearray()
@@ -55,14 +55,6 @@ class UpdateTmuxTests(unittest.TestCase):
                                 cwd=self.home, text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
-
-    def helper(self, badge='update v1.2.3', blocked=False):
-        helper = self.bin / 'dotfiles-update'
-        helper.write_text('#!/bin/sh\n[ "$#" -eq 2 ] && [ "$1" = status ] && [ "$2" = --tmux ] || exit 1\n'
-                          + 'printf "called\\n" >> "' + str(self.calls) + '"\n'
-                          + 'printf "%s\\n" ' + "'" + badge + "'" + '\n'
-                          + ('while [ ! -e "' + str(self.release) + '" ]; do sleep 0.05; done\n' if blocked else ''))
-        helper.chmod(0o755)
 
     def attach(self, width=120):
         pid, master = pty.fork()
@@ -111,7 +103,6 @@ class UpdateTmuxTests(unittest.TestCase):
         return re.sub(r'#\[[^\]]*\]', '', value).replace('##', '#')
 
     def stop(self):
-        self.release.touch()
         for pid, master in self.clients:
             try:
                 os.kill(pid, signal.SIGTERM)
@@ -124,27 +115,20 @@ class UpdateTmuxTests(unittest.TestCase):
         subprocess.run([self.tmux, '-S', str(self.socket), 'kill-server'], env=self.env,
                        cwd=self.home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
 
-    def test_attached_client_shows_cached_badge_without_waiting_for_refresh(self):
-        self.helper(blocked=True)
+    def test_attached_status_renders_at_each_width_without_starting_helpers(self):
         self.attach()
-        self.wait(lambda: b'update v1.2.3' in self.output)
-        self.assertIn('SHELL', self.render('left'))
-        self.assertFalse(self.release.exists(), 'cached display waited for refresh completion')
-        self.output.clear()
-        self.resize(80)
-        self.wait(lambda: b'UPD' in self.output)
-        self.assertNotIn(b'update v1.2.3', self.output)
-        self.output.clear()
-        self.resize(60)
-        self.wait(lambda: self.command('display-message', '-p', '-c', self.client_name, '#{client_width}') == '60')
-        self.wait(lambda: b' S ' in self.output)
-        self.assertNotIn(b'UPD', self.output)
-        self.assertNotIn(b'update ', self.output)
-        self.assertIn(' S ', self.render('left'))
+        self.wait(lambda: b'SHELL' in self.output)
+        for width in (120, 100, 80, 60):
+            with self.subTest(width=width):
+                self.resize(width)
+                self.wait(lambda: self.command('display-message', '-p', '-c', self.client_name,
+                                               '#{client_width}') == str(width))
+                self.assertIn('SHELL' if width >= 80 else ' S ', self.render('left'))
+                self.assertNotRegex(self.render(), r'UPD|update v')
+        self.assertEqual(self.calls.read_text(), '')
 
     @unittest.skipUnless(shutil.which('nvim'), 'Neovim is required for the editor cue fixture')
     def test_existing_editor_and_keytable_cues_remain_visible(self):
-        self.helper()
         pane = self.command('new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'updates:',
                             shutil.which('nvim'), '--headless', '-u', 'NONE', '-i', 'NONE', '+sleep 300', '+qa!')
         self.command('select-window', '-t', pane)
@@ -154,7 +138,7 @@ class UpdateTmuxTests(unittest.TestCase):
                             ('errors', '2'), ('warnings', '1'), ('line', '42'), ('column', '7')]:
             self.command('set-option', '-p', '-t', pane, '@dotfiles_nvim_' + name, value)
         self.attach()
-        self.wait(lambda: b'update v1.2.3' in self.output)
+        self.wait(lambda: b'INSERT' in self.output)
         self.assertIn('INSERT', self.render('left'))
         right = self.render()
         for cue in ['src/main.lua', '[+]', 'E2', 'W1', '42:7']:
@@ -291,33 +275,16 @@ class UpdateTmuxTests(unittest.TestCase):
                                                     '#{client_width}') == str(width))
                     self.assertEqual(bool(re.search(r'\d\d:\d\d', self.visible(self.render()))), visible)
 
-    def test_attached_git_summary_keeps_counter_tail_within_each_width_budget(self):
-        summary = self.home / '.config/dotfiles/git-summary'
-        summary.write_text("#!/bin/sh\nprintf '%s\\n' 'topic/abcdefghijklmnopqrstuvwxyz +12 ~3 ?4 !1'\n")
-        self.attach()
-        for width, expected in [(120, '…yz +12 ~3 ?4 !1'), (100, '…12 ~3 ?4 !1'), (80, '…3 ?4 !1')]:
-            with self.subTest(width=width):
-                self.output.clear()
-                self.resize(width)
-                self.command('refresh-client', '-S', '-t', self.client_name)
-                self.wait(lambda: expected.encode() in self.output)
-                self.assertNotIn(b'topic/abcdefghijklmnopqrstuvwxyz', self.output)
-        self.output.clear()
-        self.resize(60)
-        self.wait(lambda: self.command('display-message', '-p', '-c', self.client_name, '#{client_width}') == '60')
-        self.assertNotIn(b' ?4 !1', self.output)
-
-    def test_two_clients_stop_triggering_jobs_after_detach(self):
-        self.helper()
+    def test_two_clients_and_detached_session_do_not_poll(self):
         self.attach()
         self.attach()
         self.wait(lambda: self.command('display-message', '-p', '#{session_attached}') == '2')
-        self.wait(lambda: b'update v1.2.3' in self.output)
+        time.sleep(1.2)  # Allow a full status interval with both clients attached.
+        self.assertEqual(self.calls.read_text(), '')
         self.command('detach-client', '-s', 'updates')
         self.wait(lambda: self.command('display-message', '-p', '#{session_attached}') == '0')
-        calls = self.calls.read_text()
         time.sleep(1.2)
-        self.assertEqual(self.calls.read_text(), calls)
+        self.assertEqual(self.calls.read_text(), '')
 
     def audit_status_jobs(self):
         harness = self.root / 'audit.sh'
@@ -348,39 +315,18 @@ class UpdateTmuxTests(unittest.TestCase):
                                         cwd=self.home, text=True, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode == 0, mutation is None, result.stdout + result.stderr)
 
-    def test_checker_accepts_only_the_exact_updater_job(self):
-        result = self.audit_status_jobs()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    def test_checker_distinguishes_literal_text_from_executable_status_jobs(self):
         original = self.command('show-options', '-gv', 'status-right')
-        for replacement in ['check', 'status --tmux && id', 'status --tmux --unsafe']:
-            with self.subTest(replacement=replacement):
-                self.command('set-option', '-g', 'status-right', original.replace('status --tmux', replacement))
+        jobs = ('#(command -v dotfiles-update >/dev/null 2>&1 && exec dotfiles-update status --tmux 2>/dev/null)',
+                '#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile wide)')
+        for job in jobs:
+            with self.subTest(job=job):
+                self.command('set-option', '-g', 'status-right', original + ' #' + job)
+                result = self.audit_status_jobs()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.command('set-option', '-g', 'status-right', original + ' ' + job)
                 self.assertNotEqual(self.audit_status_jobs().returncode, 0)
-        self.command('set-option', '-g', 'status-right', original.replace('command -v dotfiles-update >/dev/null 2>&1 && exec ', ''))
-        self.assertNotEqual(self.audit_status_jobs().returncode, 0)
         self.command('set-option', '-g', 'status-right', original)
-        self.assertEqual(self.audit_status_jobs().returncode, 0)
-
-    def test_checker_accepts_escaped_show_output_without_decoding_stored_escapes(self):
-        # tmux 3.4 escapes variable dollars in cmdq_print, including both commands.
-        wrapper = self.bin / 'tmux'
-        wrapper.write_text('#!' + sys.executable + '\nimport re, subprocess, sys\n'
-                           + 'result = subprocess.run([' + repr(self.tmux) + ', *sys.argv[1:]], capture_output=True)\n'
-                           + 'value = result.stdout\n'
-                           + 'if "show-options" in sys.argv or "display-message" in sys.argv:\n'
-                           + '    value = re.sub(rb"\\$(?=[A-Za-z_{])", lambda m: b"\\\\" + m[0], value)\n'
-                           + 'sys.stdout.buffer.write(value)\nsys.stderr.buffer.write(result.stderr)\n'
-                           + 'sys.exit(result.returncode)\n')
-        wrapper.chmod(0o755)
-        result = self.audit_status_jobs()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        original = next(line for line in (SOURCE / '.config/tmux/conf/status.conf').read_text().splitlines()
-                        if line.startswith("set -g status-left '")).split("'", 1)[1][:-1]
-        for replacement in [r'\$HOME', r'\\$HOME', '${HOME}', '$HOME/../foreign']:
-            with self.subTest(replacement=replacement):
-                self.command('set-option', '-g', 'status-left', original.replace('$HOME', replacement))
-                self.assertNotEqual(self.audit_status_jobs().returncode, 0)
-        self.command('set-option', '-g', 'status-left', original)
         self.assertEqual(self.audit_status_jobs().returncode, 0)
 
     def test_checker_audits_global_values_without_expanding_jobs(self):
@@ -395,22 +341,11 @@ class UpdateTmuxTests(unittest.TestCase):
         self.command('set-option', '-g', 'status-left', original)
         self.assertEqual(self.audit_status_jobs().returncode, 0)
 
-    def test_detached_session_does_not_start_updater(self):
-        self.helper()
+    def test_initially_detached_session_does_not_start_helpers(self):
         self.assertEqual(self.command('display-message', '-p', '#{session_attached}'), '0')
-        self.command('display-message', '-p', '#{T:status-right}')
+        self.command('display-message', '-p', '#{T:status-left} #{T:status-right}')
         time.sleep(0.15)
-        self.assertFalse(self.calls.exists())
-
-    def test_missing_helper_and_invalid_badge_are_empty(self):
-        self.attach()
-        self.assertNotIn('UPD', self.render())
-        self.assertNotIn('update ', self.render())
-        self.helper('update v1.2.3#[fg=red]evil')
-        self.command('refresh-client', '-S', '-t', self.client_name)
-        self.wait(lambda: self.calls.exists())
-        self.assertNotIn('evil', self.render())
-        self.assertNotIn('UPD', self.render())
+        self.assertEqual(self.calls.read_text(), '')
 
 
 if __name__ == '__main__':

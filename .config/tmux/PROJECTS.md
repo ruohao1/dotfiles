@@ -114,7 +114,8 @@ same plain index and name in every state, so their width and text positions stay
 fixed. `•` marks background output and `!`
 marks a terminal bell. These markers do not report task success or failure.
 Neovim shows `[+]` for unsaved changes. Narrow terminals shorten optional text
-and hide the clock while retaining mode and window navigation.
+and hide the clock while retaining mode and window navigation. The bar omits Git
+and update badges to keep terminal input responsive.
 
 ## SSH and machines without a desktop
 
@@ -143,6 +144,7 @@ automatic local window creation would need a launcher running locally.
 From a complete repository checkout, run:
 
 ```sh
+sh .config/tmux/tests/status.sh
 sh .config/tmux/tests/project-session.sh
 python3 .config/tmux/tests/project-pairs.py
 python3 -B nix/tests/test_session_navigator.py

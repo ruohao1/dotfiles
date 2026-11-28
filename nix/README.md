@@ -521,12 +521,10 @@ Decline, EOF or interruption before apply leaves deployment unchanged; install
 and rollback require a terminal. The reviewed release ID/tag/commit is checked
 again immediately before apply; a newer Latest never replaces that selection.
 
-An attached tmux client shows a cached notice while its asynchronous job checks
-when due. Background attempts run at most daily, with a 20-second overall metadata
-budget, a 1 MiB response cap and server backoff. No configured versioned Nix home
-means no background request. There is no shell hook, scheduled service or check
-while tmux is closed. Explicit checks bypass the daily interval but respect server
-backoff; transient failures retain the last valid cached result.
+Run `dotfiles-update check` to refresh release availability. The shared tmux
+status bar does not start update checks. Each metadata refresh has a 20-second
+budget and a 1 MiB response cap. Explicit checks respect server backoff.
+Transient failures retain the last valid cached result for `dotfiles-update status`.
 
 State is fixed at `$HOME/.local/state/dotfiles-update`, independent of XDG
 overrides. Configuration, cache and a process lock live there; candidates retain
