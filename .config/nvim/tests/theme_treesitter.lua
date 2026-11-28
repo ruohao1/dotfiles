@@ -19,6 +19,7 @@ end
 
 local languages = {
   "bash",
+  "go",
   "html",
   "json",
   "lua",
@@ -693,7 +694,7 @@ do
   state.files[state.managed_query_path("lua")] = nil
   state.controller.setup()
 
-  eq(#state.language_add_calls, 11, "missing query avoids loading only its parser")
+  eq(#state.language_add_calls, #languages - 1, "missing query avoids loading only its parser")
   for _, lang in ipairs(state.language_add_calls) do
     assert(lang ~= "lua", "Lua parser loaded before its managed query existed")
   end

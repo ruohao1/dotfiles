@@ -204,6 +204,7 @@ end
 
 local expected_languages = {
   "bash",
+  "go",
   "html",
   "json",
   "lua",
@@ -325,6 +326,11 @@ assert(
   not vim.bo[scratch].indentexpr:find("nvim-treesitter", 1, true),
   "Treesitter experimental indentexpr must remain disabled"
 )
+
+vim.api.nvim_buf_set_lines(scratch, 0, -1, false, { "package main", "func main() {}" })
+vim.bo[scratch].filetype = "go"
+assert(vim.b[scratch].dotfiles_treesitter_language == "go", "Go buffer must attach the Go parser")
+assert(vim.treesitter.highlighter.active[scratch], "Go buffer must have a native highlighter")
 
 pcall(vim.treesitter.stop, scratch)
 vim.api.nvim_set_current_buf(previous_buffer)
