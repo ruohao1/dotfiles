@@ -6434,7 +6434,7 @@ printf 'Data root: %s\n\n' "$data_home"
 static_shellcheck_ready=true
 static_stylua_ready=true
 git_security_commands_ready=true
-for required_command in id find uname awk sed grep cmp mktemp mkfifo wc ps infocmp git env ghostty herdr tmux nvim python3 bash-language-server vscode-json-language-server yaml-language-server lua-language-server pyright-langserver taplo fzf jq shellcheck stylua cksum stat date curl tar tree-sitter uv identify convert; do
+for required_command in id find uname awk sed grep cmp mktemp mkfifo wc ps infocmp git env ghostty herdr tmux nvim python3 go gopls bash-language-server vscode-json-language-server yaml-language-server lua-language-server pyright-langserver taplo fzf jq shellcheck stylua cksum stat date curl tar tree-sitter uv identify convert; do
   if ! require_command "$required_command"; then
     case "$required_command" in
       shellcheck) static_shellcheck_ready=false ;;

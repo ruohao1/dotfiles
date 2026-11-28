@@ -1,6 +1,8 @@
 ca-certificates
 curl
 git
+golang-go
+gopls
 python3
 tmux
 fzf

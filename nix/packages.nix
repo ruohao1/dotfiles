@@ -21,7 +21,7 @@ let
 in {
   packages = with pkgs; [
     git python3 neovim fzf ripgrep jq shellcheck stylua tree-sitter
-    imagemagick uv nodejs taplo npmServers
+    imagemagick uv go gopls nodejs taplo npmServers
     iconv coreutils perl bash curl gawk gnused gnugrep findutils
     diffutils gnutar gzip unzip xz stdenv.cc
   ] ++ [ herdr tmux luaLanguageServer updater ];
@@ -41,6 +41,8 @@ in {
     (command "identify" pkgs.imagemagick { args = [ "-version" ]; capability = [ "-format" "%wx%h" "xc:white" ]; output = "1x1"; })
     (command "convert" pkgs.imagemagick { args = [ "-version" ]; capability = [ "-size" "1x1" "xc:white" "txt:-" ]; outputPrefix = "# ImageMagick pixel enumeration: 1,1"; })
     (command "uv" pkgs.uv { minimum = "0.11.6"; })
+    (command "go" pkgs.go { args = [ "version" ]; })
+    (command "gopls" pkgs.gopls { args = [ "version" ]; lsp = [ ]; })
     (command "node" pkgs.nodejs { minimum = "22.0.0"; })
     (command "npm" pkgs.nodejs { minimum = "10.0.0"; })
     (npmCommand "bash-language-server" "bash-language-server" "5.6.0" { lsp = [ "start" ]; })

@@ -70,6 +70,8 @@ only a matching native build establishes executable behavior.
 | tree-sitter | 0.26.8 |
 | imagemagick | 7.1.2-23 |
 | uv | 0.11.22 |
+| go | 1.26.3 |
+| gopls | 0.22.0 |
 | nodejs | 24.15.0 (native Linux npm 11.12.1) |
 | taplo | 0.10.0 |
 | npm language servers | Bundle 1.0.0; exact individual pins below |
@@ -110,7 +112,7 @@ Checks enforce the minimum versions, exact npm dependency versions, and Python's
 ImageMagick `identify` and `convert`, convert UTF-8 with `iconv`, and verify known
 SHA-256 output from `sha256sum` and `shasum`. Linux iconv uses the real
 `glibc.bin` command output; its `libiconv` compatibility marker supplies headers
-and cannot provide the executable. Darwin uses the upstream libiconv command package. All six language-server command names
+and cannot provide the executable. Darwin uses the upstream libiconv command package. All seven language-server command names
 must answer a real LSP `initialize` request. Stable Taplo must additionally support
 `lsp stdio --help`; version text alone is insufficient. Probe processes use private
 sessions and temporary workspaces and are terminated/reaped on success or failure.
