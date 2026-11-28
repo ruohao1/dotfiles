@@ -1197,9 +1197,7 @@ task6_set_probe_state() {
     && tmux -S "$check_socket" set-option -p -t "$task6_probe_pane" \
       @dotfiles_nvim_mode "$5" \
     && tmux -S "$check_socket" set-option -p -t "$task6_probe_pane" \
-      @task6_command "$6" \
-    && tmux -S "$check_socket" set-option -p -t "$task6_probe_pane" \
-      @task6_git_result ''
+      @task6_command "$6"
 }
 
 require_task6_mode_case() {
@@ -1232,28 +1230,6 @@ require_task6_mode_case() {
 
   sed 's/^/      /' "$task6_case_error" >&2
   fail "tmux status mode probe: $task6_case_name; found ${task6_case_actual:-empty}"
-  return 1
-}
-
-require_task6_git_case() {
-  task6_git_value=$1
-  task6_git_expected=$2
-  task6_git_label=$3
-  task6_git_error="$check_tmp/task6-git-result.err"
-  task6_git_actual=
-
-  if tmux -S "$check_socket" set-option -p -t "$task6_probe_pane" \
-      @task6_git_result "$task6_git_value" \
-    && task6_git_actual=$(tmux -S "$check_socket" display-message -p \
-      -t "$task6_probe_pane" -F '#{T:@task6_git_probe}' \
-      2> "$task6_git_error") \
-    && [ "$task6_git_actual" = "$task6_git_expected" ]; then
-    pass "$task6_git_label"
-    return 0
-  fi
-
-  sed 's/^/      /' "$task6_git_error" >&2
-  fail "$task6_git_label; found ${task6_git_actual:-empty}"
   return 1
 }
 
@@ -4812,44 +4788,6 @@ wait_control_field_contains() {
   return 1
 }
 
-wait_control_field_absent() {
-  [ "$#" -eq 6 ] || return 2
-  field_client=$1
-  field_pane=$2
-  field_width=$3
-  field_name=$4
-  field_needle=$5
-  field_output=$6
-
-  [ -n "$field_needle" ] || return 2
-  control_pane_id_is_exact "$field_pane" || return 2
-  control_result_path_is_owned "$field_output" || return 2
-  case "$field_width" in
-    ""|0|0*|*[!0-9]*) return 2 ;;
-  esac
-  case "$field_name" in
-    left-width|right-width|left|right|windows) ;;
-    *) return 2 ;;
-  esac
-
-  field_attempt=0
-  while [ "$field_attempt" -lt 40 ]; do
-    if control_status_capture \
-        "$field_client" "$field_pane" "$field_width" "$field_output"; then
-      field_raw=$(capture_field "$field_output" "$field_name") || return 1
-      field_visible=$(printf '%s\n' "$field_raw" | tmux_format_visible) \
-        || return 1
-      case "$field_visible" in
-        *"$field_needle"*) ;;
-        *) return 0 ;;
-      esac
-    fi
-    field_attempt=$((field_attempt + 1))
-    sleep 0.1
-  done
-  return 1
-}
-
 wait_control_field_visible_equals() {
   [ "$#" -eq 6 ] || return 2
   exact_field_client=$1
@@ -4906,263 +4844,6 @@ normalize_status_capture() {
       sed 's/[0-9][0-9]:[0-9][0-9]/<TIME>/g' \
         >> "$normalize_output" || return 1
   done
-}
-
-require_job_text_safe() {
-  [ "$#" -eq 2 ] || return 2
-  job_text=$1
-  job_label=$2
-  job_literal_git_summary="\$HOME/.config/dotfiles/git-summary"
-
-  case "$job_text" in
-    *'not ready'*|*"didn't start"*|*"$git_summary"*|\
-    *"$job_literal_git_summary"*|*'git-summary --tmux-pane'*)
-      fail "$job_label"
-      return 1
-      ;;
-    *)
-      pass "$job_label"
-      return 0
-      ;;
-  esac
-}
-
-capture_tmux_global_environment() {
-  [ "$#" -eq 3 ] || return 2
-  environment_socket=$1
-  environment_name=$2
-  environment_result=$3
-
-  control_socket_path_is_owned "$environment_socket" || return 2
-  control_result_path_is_owned "$environment_result" || return 2
-  case "$environment_name" in
-    PATH|DOTFILES_REAL_GIT|DOTFILES_GIT_CALL_DIR|DOTFILES_HOSTILE_BRANCH) ;;
-    *) return 2 ;;
-  esac
-
-  environment_visible="$environment_result.visible"
-  environment_hidden="$environment_result.hidden"
-  environment_visible_error="$environment_result.visible-error"
-  environment_hidden_error="$environment_result.hidden-error"
-  for environment_path in \
-    "$environment_visible" \
-    "$environment_hidden" \
-    "$environment_visible_error" \
-    "$environment_hidden_error"
-  do
-    control_result_path_is_owned "$environment_path" || return 2
-  done
-  rm -f \
-    "$environment_result" "$environment_visible" "$environment_hidden" \
-    "$environment_visible_error" "$environment_hidden_error"
-
-  tmux -S "$environment_socket" show-environment -g "$environment_name" \
-    > "$environment_visible" 2> "$environment_visible_error"
-  environment_visible_status=$?
-  tmux -S "$environment_socket" show-environment -gh "$environment_name" \
-    > "$environment_hidden" 2> "$environment_hidden_error"
-  environment_hidden_status=$?
-
-  if [ "$environment_visible_status" -ne 0 ] \
-    && [ "$environment_hidden_status" -ne 0 ]; then
-    if [ ! -s "$environment_visible" ] \
-      && [ ! -s "$environment_hidden" ] \
-      && grep -Fqx "unknown variable: $environment_name" \
-        "$environment_visible_error" \
-      && grep -Fqx "unknown variable: $environment_name" \
-        "$environment_hidden_error"; then
-      printf '%s\n' absent > "$environment_result"
-      return 0
-    fi
-    return 1
-  fi
-
-  if [ "$environment_visible_status" -ne 0 ] \
-    || [ "$environment_hidden_status" -ne 0 ] \
-    || [ -s "$environment_visible_error" ] \
-    || [ -s "$environment_hidden_error" ]; then
-    return 1
-  fi
-
-  if [ -s "$environment_visible" ] && [ ! -s "$environment_hidden" ]; then
-    environment_raw_file=$environment_visible
-    environment_visibility=visible
-  elif [ ! -s "$environment_visible" ] && [ -s "$environment_hidden" ]; then
-    environment_raw_file=$environment_hidden
-    environment_visibility=hidden
-  else
-    return 1
-  fi
-
-  if ! LC_ALL=C awk -v name="$environment_name" '
-    NR == 1 && ($0 == "-" name || index($0, name "=") == 1) {
-      valid = 1
-    }
-    END { exit NR != 1 || !valid }
-  ' "$environment_raw_file"; then
-    return 1
-  fi
-  environment_raw=$(sed -n '1p' "$environment_raw_file")
-  case "$environment_raw" in
-    -"$environment_name")
-      printf '%s-removed\n' "$environment_visibility" \
-        > "$environment_result"
-      ;;
-    "$environment_name"=*)
-      environment_value=${environment_raw#"$environment_name"=}
-      printf '%s-value\n%s\n' \
-        "$environment_visibility" "$environment_value" \
-        > "$environment_result"
-      ;;
-    *)
-      return 1
-      ;;
-  esac
-}
-
-restore_tmux_global_environment() {
-  [ "$#" -eq 3 ] || return 2
-  environment_socket=$1
-  environment_name=$2
-  environment_snapshot=$3
-
-  control_socket_path_is_owned "$environment_socket" || return 2
-  control_result_path_is_owned "$environment_snapshot" || return 2
-  case "$environment_name" in
-    PATH|DOTFILES_REAL_GIT|DOTFILES_GIT_CALL_DIR|DOTFILES_HOSTILE_BRANCH) ;;
-    *) return 2 ;;
-  esac
-  [ -f "$environment_snapshot" ] && [ ! -L "$environment_snapshot" ] \
-    || return 1
-
-  environment_state=$(sed -n '1p' "$environment_snapshot")
-  case "$environment_state" in
-    absent|visible-removed|hidden-removed)
-      [ "$(LC_ALL=C awk 'END { print NR + 0 }' \
-        "$environment_snapshot")" -eq 1 ] || return 1
-      ;;
-    visible-value|hidden-value)
-      [ "$(LC_ALL=C awk 'END { print NR + 0 }' \
-        "$environment_snapshot")" -eq 2 ] || return 1
-      environment_value=$(sed -n '2p' "$environment_snapshot")
-      ;;
-    *)
-      return 1
-      ;;
-  esac
-
-  case "$environment_state" in
-    absent)
-      tmux -S "$environment_socket" set-environment \
-        -gu "$environment_name"
-      ;;
-    visible-value)
-      tmux -S "$environment_socket" set-environment \
-        -g "$environment_name" "$environment_value"
-      ;;
-    hidden-value)
-      tmux -S "$environment_socket" set-environment \
-        -gh "$environment_name" "$environment_value"
-      ;;
-    visible-removed)
-      tmux -S "$environment_socket" set-environment \
-        -g "$environment_name" "" \
-        && tmux -S "$environment_socket" set-environment \
-          -gr "$environment_name"
-      ;;
-    hidden-removed)
-      tmux -S "$environment_socket" set-environment \
-        -gh "$environment_name" "" \
-        && tmux -S "$environment_socket" set-environment \
-          -gr "$environment_name"
-      ;;
-  esac
-}
-
-status_call_count() {
-  [ "$#" -eq 1 ] || return 2
-  status_call_directory=$1
-  [ "$status_call_directory" = "$hostile_calls" ] || return 2
-  case "$status_call_directory" in
-    "$check_tmp"/hostile-git-calls) ;;
-    *) return 2 ;;
-  esac
-  [ -d "$status_call_directory" ] \
-    && [ ! -L "$status_call_directory" ] || return 1
-
-  call_count=0
-  for call_path in "$status_call_directory"/call-*; do
-    [ -d "$call_path" ] && [ ! -L "$call_path" ] || continue
-    call_ready_path="$call_path/ready"
-    [ -f "$call_ready_path" ] \
-      && [ ! -L "$call_ready_path" ] \
-      && [ ! -s "$call_ready_path" ] || continue
-    call_count=$((call_count + 1))
-  done
-  printf '%s\n' "$call_count"
-}
-
-status_running_count() {
-  [ "$#" -eq 1 ] || return 2
-  status_running_directory=$1
-  [ "$status_running_directory" = "$hostile_calls" ] || return 2
-  case "$status_running_directory" in
-    "$check_tmp"/hostile-git-calls) ;;
-    *) return 2 ;;
-  esac
-  [ -d "$status_running_directory" ] \
-    && [ ! -L "$status_running_directory" ] || return 1
-
-  running_count=0
-  for running_path in "$status_running_directory"/running-*; do
-    [ -d "$running_path" ] && [ ! -L "$running_path" ] || continue
-    running_count=$((running_count + 1))
-  done
-  printf '%s\n' "$running_count"
-}
-
-wait_status_gate_counts() {
-  [ "$#" -eq 3 ] || return 2
-  wait_gate_directory=$1
-  case "$2" in
-    ""|*[!0-9]*) return 2 ;;
-  esac
-  case "$3" in
-    ""|*[!0-9]*) return 2 ;;
-  esac
-  expected_calls=$2
-  expected_running=$3
-
-  gate_attempt=0
-  while [ "$gate_attempt" -lt 15 ]; do
-    if gate_ready_calls=$(status_call_count "$wait_gate_directory") \
-      && gate_running=$(status_running_count "$wait_gate_directory") \
-      && [ "$gate_ready_calls" -eq "$expected_calls" ] \
-      && [ "$gate_running" -eq "$expected_running" ]; then
-      return 0
-    fi
-    gate_attempt=$((gate_attempt + 1))
-    sleep 0.1
-  done
-  return 1
-}
-
-wait_status_running_count() {
-  [ "$#" -eq 2 ] || return 2
-  wait_running_directory=$1
-  case "$2" in
-    ""|*[!0-9]*) return 2 ;;
-  esac
-  expected_running=$2
-
-  running_attempt=0
-  while [ "$running_attempt" -lt 40 ]; do
-    [ "$(status_running_count "$wait_running_directory")" \
-      -eq "$expected_running" ] && return 0
-    running_attempt=$((running_attempt + 1))
-    sleep 0.1
-  done
-  return 1
 }
 
 control_status_pane_option_is_owned() {
@@ -5513,34 +5194,6 @@ control_status_left_probe() {
   fi
   control_status_capture_active=false
   return "$control_left_outcome"
-}
-
-wait_control_left_contains() {
-  [ "$#" -eq 4 ] || return 2
-  left_wait_client=$1
-  left_wait_pane=$2
-  left_wait_expected=$3
-  left_wait_output=$4
-
-  [ -n "$left_wait_expected" ] || return 2
-  control_pane_id_is_exact "$left_wait_pane" || return 2
-  control_result_path_is_owned "$left_wait_output" || return 2
-
-  left_wait_attempt=0
-  while [ "$left_wait_attempt" -lt 40 ]; do
-    if control_status_left_probe \
-        "$left_wait_client" "$left_wait_pane" "$left_wait_output"; then
-      left_wait_raw=$(capture_field "$left_wait_output" left) || return 1
-      left_wait_visible=$(printf '%s\n' "$left_wait_raw" |
-        tmux_format_visible) || return 1
-      case "$left_wait_visible" in
-        *"$left_wait_expected"*) return 0 ;;
-      esac
-    fi
-    left_wait_attempt=$((left_wait_attempt + 1))
-    sleep 0.1
-  done
-  return 1
 }
 
 pane_status_option_name_is_owned() {
@@ -7085,6 +6738,13 @@ if [ "$task1_git_fixtures_ready" != true ]; then
 fi
 
 if [ "$task1_git_fixtures_ready" = true ]; then
+  git_zero_repository="$check_tmp/git-zero-branch"
+  if git_fixture_init "$git_zero_repository" 0; then
+    require_task1_repository_summary "$git_zero_repository" compact 0 \
+      "Git helper preserves a branch named exactly zero" || true
+  else
+    fail "could not create the Git branch-zero fixture"
+  fi
   require_task1_repository_summary "$check_tmp/git-clean" compact main \
     "Git helper reports a clean branch" || true
   require_task1_repository_summary "$check_tmp/git-staged" compact 'main +1' \
@@ -9693,36 +9353,31 @@ if [ "$tmux_started" = true ]; then
     "$task6_expected_window_status_current_format" \
     "tmux current window format is exact" || true
 
-  # shellcheck disable=SC2016  # This is the exact literal native job key.
-  tmux_expected_status_job='#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile #{?#{e|>=:#{client_width},120},wide,#{?#{e|>=:#{client_width},100},medium,compact}})'
+  # shellcheck disable=SC2016  # Removed status commands must remain rejected.
+  tmux_legacy_status_job='#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile #{?#{e|>=:#{client_width},120},wide,#{?#{e|>=:#{client_width},100},medium,compact}})'
   tmux_job_original_left=$(tmux -S "$check_socket" \
     show-options -gv -t terminal-stack-check status-left)
 
   if tmux_status_jobs_are_exact \
     "$check_socket" terminal-stack-check \
     > "$check_tmp/tmux-status-job-canonical.txt" 2>&1; then
-    pass "tmux effective status permits only the exact Git and updater helper job keys"
+    pass "tmux effective status contains no executable shell jobs"
   else
     sed 's/^/      /' "$check_tmp/tmux-status-job-canonical.txt" >&2
-    fail "tmux effective status contains a missing, altered, or additional job key"
+    fail "tmux effective status contains an executable shell job"
   fi
 
-  if tmux -S "$check_socket" set-option -g status-left \
-      "$tmux_expected_status_job $tmux_expected_status_job" \
-    && tmux_status_jobs_are_exact \
-      "$check_socket" terminal-stack-check \
-      > "$check_tmp/tmux-status-job-duplicate-control.txt" 2>&1; then
-    pass "tmux job auditor treats repeated byte-identical references as one cache key"
-  else
-    sed 's/^/      /' "$check_tmp/tmux-status-job-duplicate-control.txt" >&2
-    fail "tmux job auditor rejected repeated byte-identical job references"
-  fi
-  tmux -S "$check_socket" set-option -g \
-    status-left "$tmux_job_original_left" \
-    || fail "could not restore status-left after duplicate-key control"
+  require_tmux_status_job_rejected legacy-git "$tmux_legacy_status_job" \
+    "tmux job auditor rejects the removed Git helper job" || true
+  require_tmux_status_job_rejected legacy-updater \
+    '#(command -v dotfiles-update >/dev/null 2>&1 && exec dotfiles-update status --tmux 2>/dev/null)' \
+    "tmux job auditor rejects the removed updater job" || true
+  require_tmux_status_job_rejected duplicate-jobs \
+    "$tmux_legacy_status_job $tmux_legacy_status_job" \
+    "tmux job auditor rejects repeated executable job references" || true
 
   if tmux -S "$check_socket" set-option -g status-left \
-      "$tmux_expected_status_job ##(id) ####(nested(even))" \
+      '##(id) ####(nested(even))' \
     && tmux_status_jobs_are_exact \
       "$check_socket" terminal-stack-check \
       > "$check_tmp/tmux-status-job-even-hash-control.txt" 2>&1; then
@@ -9754,11 +9409,11 @@ if [ "$tmux_started" = true ]; then
   tmux_job_redirect='#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile compact > /tmp/pwned)'
 
   require_tmux_status_job_rejected extra-job \
-    "$tmux_expected_status_job $tmux_job_extra" \
+    "$tmux_job_extra" \
     "tmux job auditor rejects an extra executable job" || true
-  require_tmux_status_job_rejected duplicate-altered \
-    "$tmux_expected_status_job $tmux_job_fixed_profile" \
-    "tmux job auditor rejects a second unique helper key" || true
+  require_tmux_status_job_rejected fixed-profile \
+    "$tmux_job_fixed_profile" \
+    "tmux job auditor rejects a fixed Git helper profile" || true
   require_tmux_status_job_rejected wrong-path "$tmux_job_wrong_path" \
     "tmux job auditor rejects a different helper path" || true
   require_tmux_status_job_rejected wrong-profile "$tmux_job_wrong_profile" \
@@ -9777,34 +9432,31 @@ if [ "$tmux_started" = true ]; then
     '#(printf(nested(one(two))))' \
     "tmux job auditor parses and rejects a nested-parentheses job" || true
   require_tmux_status_job_rejected triple-hash \
-    "$tmux_expected_status_job ###(id)" \
+    '###(id)' \
     "tmux job auditor rejects a job hidden behind three hashes" || true
   require_tmux_status_job_rejected quintuple-hash \
-    "$tmux_expected_status_job #####(id)" \
+    '#####(id)' \
     "tmux job auditor rejects a job hidden behind five hashes" || true
   require_tmux_status_job_rejected unterminated \
-    "$tmux_expected_status_job #(id" \
+    '#(id' \
     "tmux job auditor rejects an unterminated job" || true
   require_tmux_status_job_rejected raw-published-option \
-    "$tmux_expected_status_job #(@dotfiles_nvim_path #{@dotfiles_nvim_path})" \
+    '#(@dotfiles_nvim_path #{@dotfiles_nvim_path})' \
     "tmux job auditor rejects a raw published-option job" || true
   require_tmux_status_job_rejected expand-e \
-    "$tmux_expected_status_job #(printf #{E:@dotfiles_nvim_path})" \
+    '#(printf #{E:@dotfiles_nvim_path})' \
     "tmux job auditor rejects an E-expanded job" || true
   require_tmux_status_job_rejected expand-t \
-    "$tmux_expected_status_job #(printf #{T:@dotfiles_nvim_path})" \
+    '#(printf #{T:@dotfiles_nvim_path})' \
     "tmux job auditor rejects a T-expanded job" || true
 
   task6_project_block='#{?#{e|>=:#{client_width},40},#[fg=#a9b1d6#,bg=#1A1B26] #{?#{e|>=:#{client_width},120},#{=12:#{b;qh:session_path}},#{?#{e|>=:#{client_width},100},#{=10:#{b;qh:session_path}},#{=8:#{b;qh:session_path}}}} #[default],}'
-  # shellcheck disable=SC2016  # This is the exact literal native job key.
-  task6_mode_job='#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile #{?#{e|>=:#{client_width},120},wide,#{?#{e|>=:#{client_width},100},medium,compact}})'
   task6_status_left=$(tmux -S "$check_socket" show-options -gv \
     -t terminal-stack-check status-left 2>/dev/null) || task6_status_left=
   task6_probe_pane=$(tmux -S "$check_socket" new-window -d -P \
     -F '#{pane_id}' -t terminal-stack-check: -n task6-format-probe \
     2>/dev/null) || task6_probe_pane=
   task6_mode_probe_format=$(printf '%s\n' "$task6_status_left" \
-    | task6_replace_all "$task6_mode_job" '#{@task6_git_result}' \
     | task6_replace_all "$task6_project_block" '' \
     | task6_replace_all pane_in_mode @task6_pane_in_mode \
     | task6_replace_all client_key_table @task6_key_table \
@@ -9894,88 +9546,6 @@ TASK6_APPLICATION_CASES
     pass "tmux status mode, application, priority, and loop-depth matrix"
   else
     fail "tmux status mode, application, priority, or loop-depth matrix"
-  fi
-
-  task6_git_matrix_ok=true
-  task6_git_job=$tmux_expected_status_job
-  task6_status_left=$(tmux -S "$check_socket" show-options -gv \
-    -t terminal-stack-check status-left 2>/dev/null) || task6_status_left=
-  printf '%s\n' "$task6_status_left" > "$check_tmp/task6-status-left.txt"
-  task6_git_references=$(count_occurrences \
-    "$check_tmp/task6-status-left.txt" "$task6_git_job")
-
-  if [ "${task6_git_references:-0}" -eq 4 ] \
-    && tmux_status_jobs_are_exact \
-      "$check_socket" terminal-stack-check \
-      > "$check_tmp/task6-git-cache-key.txt" 2>&1; then
-    pass "tmux status repeats one byte-identical native Git cache key"
-  else
-    sed 's/^/      /' "$check_tmp/task6-git-cache-key.txt" >&2
-    fail "tmux status Git job references are not one exact cache key"
-    task6_git_matrix_ok=false
-  fi
-
-  task6_probe_pane=$(tmux -S "$check_socket" new-window -d -P \
-    -F '#{pane_id}' -t terminal-stack-check: -n task6-git-probe \
-    2>/dev/null) || task6_probe_pane=
-  task6_git_probe_format=$(printf '%s\n' "$task6_status_left" \
-    | task6_replace_all "$task6_git_job" '#{@task6_git_result}' \
-    | task6_replace_all "$task6_project_block" '' \
-    | task6_replace_all pane_in_mode @task6_pane_in_mode \
-    | task6_replace_all client_key_table @task6_key_table \
-    | task6_replace_all client_prefix @task6_prefix \
-    | task6_replace_all client_width @task6_width \
-    | task6_replace_all pane_current_command @task6_command) \
-    || task6_git_probe_format=
-
-  task6_app_block=$(printf \
-    '#[fg=#1A1B26,bg=#7aa2f7,bold] %s #[default]' APP)
-  task6_zero_block='#[fg=#73daca,bg=#24283b] 0 #[default]'
-
-  if [ -z "$task6_probe_pane" ] || [ -z "$task6_git_probe_format" ] \
-    || ! tmux -S "$check_socket" set-option -p -t "$task6_probe_pane" \
-      @task6_git_probe "$task6_git_probe_format" \
-    || ! task6_set_probe_state 0 root 0 0 '' unknown-tool; then
-    fail "could not prepare the focused tmux Git-result probe"
-    task6_git_matrix_ok=false
-  else
-    require_task6_git_case '<task6 not ready>' "$task6_app_block" \
-      "tmux status hides the tmux 3.2 not-ready sentinel" \
-      || task6_git_matrix_ok=false
-    require_task6_git_case "<task6 didn't start>" "$task6_app_block" \
-      "tmux status hides the tmux 3.2 did-not-start sentinel" \
-      || task6_git_matrix_ok=false
-    require_task6_git_case '' "$task6_app_block" \
-      "tmux status omits an empty Git result block" \
-      || task6_git_matrix_ok=false
-
-    task6_zero_repository="$check_tmp/task6-git-zero"
-    if command -v git >/dev/null 2>&1 \
-      && git_fixture_init "$task6_zero_repository" 0 \
-      && require_task1_repository_summary \
-        "$task6_zero_repository" compact 0 \
-        "Git helper preserves a branch named exactly zero" \
-      && require_task6_git_case 0 \
-        "$task6_app_block$task6_zero_block" \
-        "tmux status renders branch zero as nonempty Git text"; then
-      :
-    else
-      task6_git_matrix_ok=false
-    fi
-  fi
-
-  if [ -n "$task6_probe_pane" ]; then
-    tmux -S "$check_socket" set-option -pu -t "$task6_probe_pane" \
-      @task6_git_probe >/dev/null 2>&1 \
-      || task6_git_matrix_ok=false
-    tmux -S "$check_socket" kill-pane -t "$task6_probe_pane" \
-      >/dev/null 2>&1 \
-      || task6_git_matrix_ok=false
-  fi
-  if [ "$task6_git_matrix_ok" = true ]; then
-    pass "tmux status Git sentinel, branch-zero, and cache-key matrix"
-  else
-    fail "tmux status Git sentinel, branch-zero, or cache-key matrix"
   fi
 
   value=$(tmux -S "$check_socket" show-options -sv default-terminal 2>/dev/null || true)
@@ -11433,10 +11003,10 @@ TASK6_APPLICATION_CASES
   if tmux_status_jobs_are_exact \
     "$check_socket" terminal-stack-check \
     > "$check_tmp/tmux-status-job-after-reload.txt" 2>&1; then
-    pass "tmux reload preserves the one exact native Git job key"
+    pass "tmux reload preserves native status formats with no shell jobs"
   else
     sed 's/^/      /' "$check_tmp/tmux-status-job-after-reload.txt" >&2
-    fail "tmux reload changed the exact native Git job-key contract"
+    fail "tmux reload introduced a status shell job"
   fi
   case "$platform" in
     linux)
@@ -12442,7 +12012,6 @@ elif [ "$platform" = "macos" ]; then
 fi
 
 task9_ready=false
-task10_ready=false
 if [ "$plugins_trusted" = true ]; then
 if [ "$tmux_started" = true ] \
   && [ "$nvim_config_ready" = true ] \
@@ -13004,22 +12573,10 @@ if [ "$tmux_started" = true ] \
   fi
 fi
 
-task10_ready=$task9_ready
-task10_width_ready=$task10_ready
-width_repo="$check_tmp/git-width"
-width_branch=topic/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+task10_width_ready=$task9_ready
 width_pane=""
 width_window=""
 width_snapshot_set=false
-
-if [ "$task10_width_ready" = true ]; then
-  if git_fixture_init "$width_repo" "$width_branch"; then
-    pass "responsive width fixture created its long-branch repository"
-  else
-    fail "responsive width fixture could not create its repository"
-    task10_width_ready=false
-  fi
-fi
 
 if [ "$task10_width_ready" = true ]; then
   task10_nvim_quoted=$(shell_single_quote "$nvim_path") \
@@ -13028,7 +12585,7 @@ fi
 if [ "$task10_width_ready" = true ]; then
   width_pane=$(tmux -S "$check_socket" new-window -d -P \
     -F '#{pane_id}' -t "=$status_session_a:" \
-    -n width -c "$width_repo" \
+    -n width -c "$check_tmp" \
     "exec $task10_nvim_quoted -u NONE -i NONE" 2>/dev/null || true)
   if control_pane_id_is_exact "$width_pane"; then
     width_window=$(tmux -S "$check_socket" display-message -p \
@@ -13050,7 +12607,7 @@ if [ "$task10_width_ready" = true ] \
   && tmux -S "$check_socket" set-option -w \
     -t "$width_pane" automatic-rename off \
   && pane_status_snapshot "$check_socket" "$width_pane" \
-    1000_1 NORMAL "$width_repo" \
+    1000_1 NORMAL "$check_tmp" \
     components/with/a/very/long/path/to/the/current/file.lua \
     999999999 999999999 999999999 999999999; then
   width_snapshot_set=true
@@ -13069,59 +12626,17 @@ else
   task10_width_ready=false
 fi
 
-compact_git=""
-medium_git=""
-wide_git=""
-width_identity=""
 if [ "$task10_width_ready" = true ]; then
-  compact_git=$("$git_summary" --path "$width_repo" --profile compact) \
-    || task10_width_ready=false
-  medium_git=$("$git_summary" --path "$width_repo" --profile medium) \
-    || task10_width_ready=false
-  wide_git=$("$git_summary" --path "$width_repo" --profile wide) \
-    || task10_width_ready=false
-  compact_git=$(printf '%s\n' "$compact_git" | LC_ALL=C sed 's/.*\(.\{7\}\)$/…\1/')
-  medium_git=$(printf '%s\n' "$medium_git" | LC_ALL=C sed 's/.*\(.\{11\}\)$/…\1/')
-  wide_git=$(printf '%s\n' "$wide_git" | LC_ALL=C sed 's/.*\(.\{15\}\)$/…\1/')
   width_identity=$(tmux -S "$check_socket" display-message -p \
     -t "$width_pane" '#{window_index} #{window_name}' 2>/dev/null || true)
-  if [ "$task10_width_ready" = true ] \
-    && [ -n "$compact_git" ] \
-    && [ -n "$medium_git" ] \
-    && [ -n "$wide_git" ] \
-    && [ "$compact_git" != "$medium_git" ] \
-    && [ "$medium_git" != "$wide_git" ] \
-    && printf '%s\n' "$width_identity" |
+  if printf '%s\n' "$width_identity" |
       LC_ALL=C awk '
         NR == 1 && /^[0-9]+ width$/ { valid = 1 }
         END { exit NR != 1 || !valid }
       '; then
-    pass "responsive width fixture resolved exact profile text and identity"
+    pass "responsive width fixture resolved the active window identity"
   else
-    fail "responsive width fixture could not resolve exact profile text"
-    task10_width_ready=false
-  fi
-fi
-
-if [ "$task10_width_ready" = true ]; then
-  if wait_control_field_contains \
-      "$status_client_a" "$width_pane" 80 left "$compact_git" \
-      "$check_tmp/status-width-80.txt" \
-    && wait_control_field_contains \
-      "$status_client_a" "$width_pane" 99 left "$compact_git" \
-      "$check_tmp/status-width-99.txt" \
-    && wait_control_field_contains \
-      "$status_client_a" "$width_pane" 100 left "$medium_git" \
-      "$check_tmp/status-width-100.txt" \
-    && wait_control_field_contains \
-      "$status_client_a" "$width_pane" 119 left "$medium_git" \
-      "$check_tmp/status-width-119.txt" \
-    && wait_control_field_contains \
-      "$status_client_a" "$width_pane" 120 left "$wide_git" \
-      "$check_tmp/status-width-120.txt"; then
-    pass "responsive widths select exact compact medium and wide Git profiles"
-  else
-    fail "responsive widths did not converge on their exact Git profiles"
+    fail "responsive width fixture could not resolve the active window identity"
     task10_width_ready=false
   fi
 fi
@@ -13129,17 +12644,23 @@ fi
 if [ "$task10_width_ready" = true ]; then
   task10_width_assertions=true
   for width_contract in \
-    80:28:34 \
-    99:28:34 \
-    100:34:38 \
-    119:34:38 \
-    120:40:48
+    80:18:34 \
+    99:18:34 \
+    100:20:38 \
+    119:20:38 \
+    120:22:48
   do
     width_value=${width_contract%%:*}
     width_remainder=${width_contract#*:}
     width_left=${width_remainder%%:*}
     width_right=${width_remainder#*:}
     width_file="$check_tmp/status-width-$width_value.txt"
+    if ! wait_control_field_contains \
+        "$status_client_a" "$width_pane" "$width_value" left ' NORMAL ' "$width_file"; then
+      fail "$width_value columns did not render the editor mode"
+      task10_width_assertions=false
+      continue
+    fi
     actual_left=$(capture_field "$width_file" left-width || true)
     actual_right=$(capture_field "$width_file" right-width || true)
     windows_raw=$(capture_field "$width_file" windows || true)
@@ -13161,8 +12682,8 @@ if [ "$task10_width_ready" = true ]; then
 fi
 
 if [ "$task10_width_ready" = true ]; then
-  if wait_control_field_absent \
-      "$status_client_a" "$width_pane" 79 left "$compact_git" \
+  if wait_control_field_contains \
+      "$status_client_a" "$width_pane" 79 left ' N ' \
       "$check_tmp/status-width-79.txt"; then
     narrow_left_raw=$(capture_field \
       "$check_tmp/status-width-79.txt" left || true)
@@ -13173,8 +12694,6 @@ if [ "$task10_width_ready" = true ]; then
     task10_narrow_assertions=true
     require_text_contains "$narrow_left" ' N ' \
       "79 columns keeps one-cell mode" || task10_narrow_assertions=false
-    require_text_absent "$narrow_left" "$compact_git" \
-      "79 columns omits Git" || task10_narrow_assertions=false
     require_text_absent "$narrow_right" components/ \
       "79 columns omits path" || task10_narrow_assertions=false
     require_text_absent "$narrow_right" E999 \
@@ -13238,7 +12757,7 @@ if [ "$task10_width_ready" = true ]; then
     fi
     if [ "$task10_width_ready" = true ]; then
       empty_native=$((80 - empty_left - empty_right))
-      if [ "$empty_left" -lt "$full_left" ] \
+      if [ "$empty_left" -eq "$full_left" ] \
         && [ "$empty_right" -lt "$full_right" ] \
         && [ "$empty_native" -gt "$full_native" ]; then
         pass "empty optional blocks increase native window space"
@@ -13257,7 +12776,7 @@ fi
 
 if [ "$task10_empty_snapshot_set" = true ]; then
   if pane_status_snapshot "$check_socket" "$width_pane" \
-    1000_1 NORMAL "$width_repo" \
+    1000_1 NORMAL "$check_tmp" \
     components/with/a/very/long/path/to/the/current/file.lua \
     999999999 999999999 999999999 999999999; then
     width_snapshot_set=true
@@ -13267,92 +12786,7 @@ if [ "$task10_empty_snapshot_set" = true ]; then
   fi
 fi
 
-zero_repo="$check_tmp/git-zero"
-zero_pane=""
-zero_window=""
-zero_git=""
-task10_zero_ready=$task10_width_ready
-if [ "$task10_zero_ready" = true ]; then
-  if git_fixture_init "$zero_repo" 0 \
-    && zero_git=$("$git_summary" \
-      --path "$zero_repo" --profile wide) \
-    && [ "$zero_git" = 0 ]; then
-    pass "branch-zero fixture helper returns exact branch name 0"
-  else
-    fail "branch-zero fixture helper did not return exact branch name 0"
-    task10_zero_ready=false
-  fi
-fi
-
-if [ "$task10_zero_ready" = true ]; then
-  zero_pane=$(tmux -S "$check_socket" new-window -d -P \
-    -F '#{pane_id}' -t "=$status_session_a:" \
-    -n branch-zero -c "$zero_repo" \
-    "exec $task10_nvim_quoted -u NONE -i NONE" 2>/dev/null || true)
-  if control_pane_id_is_exact "$zero_pane"; then
-    zero_window=$(tmux -S "$check_socket" display-message -p \
-      -t "$zero_pane" '#{window_id}' 2>/dev/null || true)
-  fi
-  if ! control_pane_id_is_exact "$zero_pane" \
-    || ! tmux_window_id_is_exact "$zero_window" \
-    || [ "$zero_window" = "$width_window" ] \
-    || [ "$(tmux -S "$check_socket" display-message -p \
-      -t "$zero_pane" '#{window_name}' 2>/dev/null || true)" \
-      != branch-zero ]; then
-    fail "branch-zero fixture returned an invalid pane or window"
-    task10_zero_ready=false
-  fi
-fi
-
-if [ "$task10_zero_ready" = true ] \
-  && wait_pane_command "$check_socket" "$zero_pane" nvim \
-  && pane_status_snapshot "$check_socket" "$zero_pane" \
-    1001_1 NORMAL "$zero_repo" zero.lua 0 0 1 1 \
-  && select_control_client_location \
-    "$check_socket" "$status_client_a" "$status_session_a" \
-    branch-zero "$zero_pane" "$check_tmp/location-branch-zero.txt" \
-  && wait_control_field_contains \
-    "$status_client_a" "$zero_pane" 120 left " $zero_git " \
-    "$check_tmp/status-branch-zero.txt"; then
-  zero_left_raw=$(capture_field \
-    "$check_tmp/status-branch-zero.txt" left || true)
-  zero_left=$(printf '%s\n' "$zero_left_raw" | tmux_format_visible)
-  case "$zero_left" in
-    *' 0 '*) pass "native Git block preserves exact branch name 0" ;;
-    *)
-      fail "native Git block dropped or changed branch name 0"
-      task10_zero_ready=false
-      ;;
-  esac
-else
-  if [ "$task10_zero_ready" = true ]; then
-    fail "branch-zero fixture could not render its exact status"
-  fi
-  task10_zero_ready=false
-fi
-
-if [ "$task10_zero_ready" = true ]; then
-  if select_control_client_location \
-    "$check_socket" "$status_client_a" "$status_session_a" \
-    width "$width_pane" "$check_tmp/location-after-branch-zero.txt"; then
-    pass "branch-zero fixture restored the exact width client location"
-  else
-    fail "branch-zero fixture could not restore the width client location"
-    task10_zero_ready=false
-  fi
-fi
-if tmux_window_id_is_exact "$zero_window"; then
-  tmux -S "$check_socket" kill-window -t "$zero_window" \
-    >/dev/null 2>&1 || task10_zero_ready=false
-fi
-
-if [ "$task10_zero_ready" = true ]; then
-  task10_ready=true
-else
-  task10_ready=false
-fi
-
-task10_native_ready=$task10_ready
+task10_native_ready=$task10_width_ready
 quiet_pane=""
 quiet_window=""
 alert_pane=""
@@ -13656,7 +13090,7 @@ fi
 task10_reload_ready=$task10_native_ready
 if [ "$task10_reload_ready" = true ] \
   && wait_control_field_contains \
-    "$status_client_a" "$width_pane" 120 left "$wide_git" \
+    "$status_client_a" "$width_pane" 120 left ' NORMAL ' \
     "$check_tmp/status-visible-before-responsive-reload.txt" \
   && normalize_status_capture \
     "$check_tmp/status-visible-before-responsive-reload.txt" \
@@ -13683,7 +13117,7 @@ if [ "$task10_reload_ready" = true ] \
     "$check_tmp/task10-reload-second.txt" \
   && [ ! -s "$check_tmp/task10-reload-second.txt" ] \
   && wait_control_field_contains \
-    "$status_client_a" "$width_pane" 120 left "$wide_git" \
+    "$status_client_a" "$width_pane" 120 left ' NORMAL ' \
     "$check_tmp/status-visible-after-responsive-reload.txt" \
   && normalize_status_capture \
     "$check_tmp/status-visible-after-responsive-reload.txt" \
@@ -13720,24 +13154,6 @@ else
   task10_reload_ready=false
 fi
 
-task10_hostile_ready=$task10_reload_ready
-task10_hostile_cleanup=true
-hostile_bin="$check_tmp/hostile-git-bin"
-hostile_calls="$check_tmp/hostile-git-calls"
-hostile_release="$hostile_calls/release"
-hostile_repo="$check_tmp/hostile-repository"
-hostile_pane=""
-hostile_window=""
-hostile_window_name=dotfiles-task10-hostile-owned
-hostile_window_created=false
-hostile_window_name_was_absent=false
-hostile_identity_valid=false
-hostile_paths_ready=false
-hostile_environment_snapshot_ready=false
-hostile_environment_mutated=false
-hostile_status_snapshot_ready=false
-hostile_status_mutated=false
-
 if [ -r "$tmux_status" ] \
   && [ -r "$nvim_root/lua/integrations/tmux_status.lua" ] \
   && ! grep -Fq refresh-client "$tmux_status" \
@@ -13746,678 +13162,7 @@ if [ -r "$tmux_status" ] \
   pass "renderer and publisher contain no refresh-client token"
 else
   fail "renderer or publisher contains a refresh-client token"
-  task10_hostile_ready=false
-fi
-
-real_git=$(command -v git 2>/dev/null || true)
-if [ "$task10_hostile_ready" = true ] \
-  && mkdir -p "$hostile_bin" "$hostile_calls" "$hostile_repo"; then
-  # shellcheck disable=SC2016  # The generated wrapper must receive these variables literally.
-  printf '%s\n' \
-    '#!/bin/sh' \
-    '' \
-    'set -u' \
-    '' \
-    'is_status=false' \
-    'for argument do' \
-    '  [ "$argument" = status ] && is_status=true' \
-    'done' \
-    '' \
-    'if [ "$is_status" = true ]; then' \
-    '  call_path="$DOTFILES_GIT_CALL_DIR/call-$$"' \
-    '  running_path="$DOTFILES_GIT_CALL_DIR/running-$$"' \
-    '  mkdir "$call_path" "$running_path" || exit 1' \
-    '' \
-    '  cleanup_running() {' \
-    '    rmdir "$running_path" >/dev/null 2>&1 || true' \
-    '  }' \
-    '  trap cleanup_running 0' \
-    '  trap "exit 129" HUP' \
-    '  trap "exit 130" INT' \
-    '  trap "exit 143" TERM' \
-    '' \
-    '  : > "$call_path/argv"' \
-    '  for argument do' \
-    '    printf "%s\n" "$argument" >> "$call_path/argv"' \
-    '  done' \
-    '  ready_path="$call_path/ready"' \
-    '  [ ! -e "$ready_path" ] || exit 1' \
-    '  : > "$ready_path" || exit 1' \
-    '  [ -f "$ready_path" ] && [ ! -L "$ready_path" ] && [ ! -s "$ready_path" ] || exit 1' \
-    '' \
-    '  gate_attempt=0' \
-    '  while [ ! -f "$DOTFILES_GIT_CALL_DIR/release" ] && [ "$gate_attempt" -lt 20 ]; do' \
-    '    sleep 0.1' \
-    '    gate_attempt=$((gate_attempt + 1))' \
-    '  done' \
-    '  printf "%s\n" "# branch.oid 0123456789abcdef0123456789abcdef01234567" "# branch.head $DOTFILES_HOSTILE_BRANCH"' \
-    '  exit 0' \
-    'fi' \
-    '' \
-    'exec "$DOTFILES_REAL_GIT" "$@"' \
-    > "$hostile_bin/git" \
-    && chmod 755 "$hostile_bin/git"
-  if [ -x "$hostile_bin/git" ] \
-    && [ ! -L "$hostile_bin/git" ] \
-    && [ -d "$hostile_calls" ] \
-    && [ ! -L "$hostile_calls" ] \
-    && [ -d "$hostile_repo" ] \
-    && [ ! -L "$hostile_repo" ] \
-    && [ "$(status_call_count "$hostile_calls")" -eq 0 ] \
-    && [ "$(status_running_count "$hostile_calls")" -eq 0 ] \
-    && [ ! -e "$hostile_release" ]; then
-    hostile_paths_ready=true
-    pass "hostile Git wrapper and empty release gate are ready"
-  else
-    fail "hostile Git wrapper or release gate is not exact"
-    task10_hostile_ready=false
-  fi
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "hostile Git wrapper directories could not be created"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ "$task10_hostile_ready" = true ]; then
-  hostile_environment_snapshot_ready=true
-  for hostile_environment_name in \
-    PATH \
-    DOTFILES_REAL_GIT \
-    DOTFILES_GIT_CALL_DIR \
-    DOTFILES_HOSTILE_BRANCH
-  do
-    if ! capture_tmux_global_environment \
-      "$check_socket" "$hostile_environment_name" \
-      "$check_tmp/hostile-env-$hostile_environment_name-before.txt"; then
-      hostile_environment_snapshot_ready=false
-    fi
-  done
-  if [ "$hostile_environment_snapshot_ready" = true ]; then
-    pass "hostile fixture captured exact global tmux environment states"
-  else
-    fail "hostile fixture could not capture exact global tmux environment"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ "$task10_hostile_ready" = true ] \
-  && tmux -S "$check_socket" show-options -gv \
-    -t "$width_pane" status \
-    > "$check_tmp/hostile-status-before.txt" 2>/dev/null \
-  && tmux -S "$check_socket" show-options -gv \
-    -t "$width_pane" status-interval \
-    > "$check_tmp/hostile-status-interval-before.txt" 2>/dev/null; then
-  hostile_saved_status=$(sed -n '1p' \
-    "$check_tmp/hostile-status-before.txt")
-  hostile_saved_status_interval=$(sed -n '1p' \
-    "$check_tmp/hostile-status-interval-before.txt")
-  case "$hostile_saved_status" in
-    on|off|[1-5]) hostile_status_value_valid=true ;;
-    *) hostile_status_value_valid=false ;;
-  esac
-  case "$hostile_saved_status_interval" in
-    ""|*[!0-9]*) hostile_status_interval_valid=false ;;
-    *) hostile_status_interval_valid=true ;;
-  esac
-  if [ "$hostile_status_value_valid" = true ] \
-    && [ "$hostile_status_interval_valid" = true ] \
-    && [ "$(LC_ALL=C awk 'END { print NR + 0 }' \
-      "$check_tmp/hostile-status-before.txt")" -eq 1 ] \
-    && [ "$(LC_ALL=C awk 'END { print NR + 0 }' \
-      "$check_tmp/hostile-status-interval-before.txt")" -eq 1 ]; then
-    hostile_status_snapshot_ready=true
-    pass "hostile fixture captured exact global status options"
-  else
-    fail "hostile fixture captured invalid global status options"
-    task10_hostile_ready=false
-  fi
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "hostile fixture could not capture global status options"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ "$task10_hostile_ready" = true ]; then
-  hostile_status_mutated=true
-  if tmux -S "$check_socket" set-option -g status off \
-    && tmux -S "$check_socket" set-option -g status-interval 0 \
-    && [ "$(tmux -S "$check_socket" show-options -gv \
-      -t "$width_pane" status 2>/dev/null || true)" = off ] \
-    && [ "$(tmux -S "$check_socket" show-options -gv \
-      -t "$width_pane" status-interval 2>/dev/null || true)" = 0 ]; then
-    pass "hostile fixture quiesced global automatic status drawing"
-  else
-    fail "hostile fixture could not quiesce global status drawing"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ "$task10_hostile_ready" = true ]; then
-  hostile_windows_before="$check_tmp/hostile-windows-before.txt"
-  if control_result_path_is_owned "$hostile_windows_before" \
-    && tmux -S "$check_socket" list-windows \
-      -t "=$status_session_a:" -F '#{window_id}|#{window_name}' \
-      > "$hostile_windows_before" 2>/dev/null \
-    && LC_ALL=C awk -F '|' -v expected="$hostile_window_name" '
-      NF != 2 || $1 !~ /^@[0-9]+$/ { invalid = 1; next }
-      $2 == expected { matches++ }
-      END { exit invalid || matches != 0 }
-    ' "$hostile_windows_before"; then
-    hostile_window_name_was_absent=true
-  else
-    fail "hostile fixture unique window name was not initially absent"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ "$task10_hostile_ready" = true ]; then
-  hostile_identity_file="$check_tmp/hostile-new-window-identity.txt"
-  hostile_identity_error="$check_tmp/hostile-new-window-identity.err"
-  hostile_identity_parsed="$check_tmp/hostile-new-window-identity.parsed"
-  if control_result_path_is_owned "$hostile_identity_file" \
-    && control_result_path_is_owned "$hostile_identity_error" \
-    && control_result_path_is_owned "$hostile_identity_parsed" \
-    && tmux -S "$check_socket" new-window -d -P \
-      -F '#{window_id}|#{pane_id}' -t "=$status_session_a:" \
-      -n "$hostile_window_name" -c "$hostile_repo" \
-      "exec $task10_nvim_quoted -u NONE -i NONE" \
-      > "$hostile_identity_file" 2> "$hostile_identity_error"; then
-    hostile_window_created=true
-  else
-    fail "hostile fixture could not create its owned window"
-    task10_hostile_ready=false
-  fi
-
-  if [ "$hostile_window_created" = true ] \
-    && [ ! -s "$hostile_identity_error" ] \
-    && LC_ALL=C awk -F '|' '
-      NR == 1 && NF == 2 \
-        && $1 ~ /^@[0-9]+$/ && $2 ~ /^%[0-9]+$/ {
-        window = $1
-        pane = $2
-        next
-      }
-      { invalid = 1 }
-      END {
-        if (invalid || NR != 1 || window == "" || pane == "") exit 1
-        print window
-        print pane
-      }
-    ' "$hostile_identity_file" > "$hostile_identity_parsed"; then
-    hostile_window=$(sed -n '1p' "$hostile_identity_parsed")
-    hostile_pane=$(sed -n '2p' "$hostile_identity_parsed")
-    hostile_identity_confirmation=$(tmux -S "$check_socket" \
-      display-message -p \
-      -t "=$status_session_a:$hostile_window.$hostile_pane" \
-      '#{window_id}|#{pane_id}|#{window_name}' 2>/dev/null || true)
-    if tmux_window_id_is_exact "$hostile_window" \
-      && control_pane_id_is_exact "$hostile_pane" \
-      && [ "$hostile_window" != "$width_window" ] \
-      && [ "$hostile_identity_confirmation" \
-        = "$hostile_window|$hostile_pane|$hostile_window_name" ]; then
-      hostile_identity_valid=true
-      pass "hostile fixture created one exact owned pane and window"
-    else
-      fail "hostile fixture returned an invalid pane or window identity"
-      task10_hostile_ready=false
-    fi
-  elif [ "$hostile_window_created" = true ]; then
-    fail "hostile fixture returned malformed new-window identity output"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ "$task10_hostile_ready" = true ] \
-  && wait_pane_command "$check_socket" "$hostile_pane" nvim \
-  && tmux -S "$check_socket" set-option -w \
-    -t "$hostile_pane" automatic-rename off \
-  && pane_status_snapshot "$check_socket" "$hostile_pane" \
-    1100_1 NORMAL "$hostile_repo" hostile.lua 1 2 3 4; then
-  pass "hostile fixture prepared exact pane-scoped status state"
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "hostile fixture could not prepare pane-scoped status state"
-  fi
-  task10_hostile_ready=false
-fi
-
-# shellcheck disable=SC2016  # Literal payload must reach the renderer unchanged.
-hostile_branch='topic#(touch${IFS}PWNED_MARKER)#{pid}#[fg=red]'
-if [ "$task10_hostile_ready" = true ]; then
-  case "$real_git" in
-    /*) [ -x "$real_git" ] || task10_hostile_ready=false ;;
-    *) task10_hostile_ready=false ;;
-  esac
-  if [ "$task10_hostile_ready" = true ]; then
-    hostile_environment_mutated=true
-    if tmux -S "$check_socket" set-environment -g \
-        PATH "$hostile_bin:$PATH" \
-      && tmux -S "$check_socket" set-environment -g \
-        DOTFILES_REAL_GIT "$real_git" \
-      && tmux -S "$check_socket" set-environment -g \
-        DOTFILES_GIT_CALL_DIR "$hostile_calls" \
-      && tmux -S "$check_socket" set-environment -g \
-        DOTFILES_HOSTILE_BRANCH "$hostile_branch"; then
-      pass "hostile fixture installed checker-owned global tmux environment"
-    else
-      fail "hostile fixture could not install global tmux environment"
-      task10_hostile_ready=false
-    fi
-  else
-    fail "hostile fixture could not resolve an absolute real Git executable"
-  fi
-fi
-
-if [ "$task10_hostile_ready" = true ] \
-  && select_control_client_location \
-    "$check_socket" "$status_client_a" "$status_session_a" \
-    "$hostile_window_name" "$hostile_pane" \
-    "$check_tmp/location-hostile-a.txt" \
-  && select_control_client_location \
-    "$check_socket" "$status_client_b" "$status_session_b" \
-    "$hostile_window_name" "$hostile_pane" \
-    "$check_tmp/location-hostile-b.txt" \
-  && tmux -S "$check_socket" refresh-client \
-    -t "$status_client_a" -C 120x24 \
-  && tmux -S "$check_socket" refresh-client \
-    -t "$status_client_b" -C 120x24; then
-  pass "hostile fixture selected and safely sized both exact clients"
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "hostile fixture could not select and size exact clients"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ "$task10_hostile_ready" = true ] \
-  && control_command_capture "$status_client_a" \
-    "display-message -p '#{session_path}'" \
-    "$check_tmp/hostile-session-path-a.txt" \
-  && control_command_capture "$status_client_b" \
-    "display-message -p '#{session_path}'" \
-    "$check_tmp/hostile-session-path-b.txt" \
-  && grep -Fqx "$check_tmp" "$check_tmp/hostile-session-path-a.txt" \
-  && grep -Fqx "$check_tmp" "$check_tmp/hostile-session-path-b.txt" \
-  && [ "$(LC_ALL=C awk 'END { print NR + 0 }' \
-    "$check_tmp/hostile-session-path-a.txt")" -eq 1 ] \
-  && [ "$(LC_ALL=C awk 'END { print NR + 0 }' \
-    "$check_tmp/hostile-session-path-b.txt")" -eq 1 ] \
-  && [ "$(tmux -S "$check_socket" display-message -p \
-    -t "=$status_session_a:$hostile_window.$hostile_pane" \
-    '#{pane_current_path}' 2>/dev/null || true)" = "$hostile_repo" ] \
-  && [ ! -e "$check_tmp/PWNED_MARKER" ] \
-  && [ ! -e "$hostile_repo/PWNED_MARKER" ]; then
-  pass "hostile jobs have exact checker-owned session and pane paths"
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "hostile jobs did not have exact checker-owned paths"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ "$task10_hostile_ready" = true ] \
-  && tmux -S "$check_socket" show-options -gv \
-    -t "$hostile_pane" status-left \
-    > "$check_tmp/hostile-job-key-before.txt" 2>/dev/null \
-  && control_status_left_probe "$status_client_a" "$hostile_pane" \
-    "$check_tmp/hostile-before-a.txt" \
-  && control_status_left_probe "$status_client_b" "$hostile_pane" \
-    "$check_tmp/hostile-before-b.txt" \
-  && wait_status_gate_counts "$hostile_calls" 2 2; then
-  pass "hostile fixture holds exactly two client-owned jobs in flight"
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "hostile fixture did not hold exactly two jobs in flight"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ "$task10_hostile_ready" = true ]; then
-  hostile_before_a=$(capture_field \
-    "$check_tmp/hostile-before-a.txt" left || true)
-  hostile_before_b=$(capture_field \
-    "$check_tmp/hostile-before-b.txt" left || true)
-  require_job_text_safe "$hostile_before_a" \
-    "client A hides running job sentinels" \
-    || task10_hostile_ready=false
-  require_job_text_safe "$hostile_before_b" \
-    "client B hides running job sentinels" \
-    || task10_hostile_ready=false
-fi
-
-if [ "$task10_hostile_ready" = true ]; then
-  hostile_rapid_ready=true
-  for hostile_cursor in 21 22 23 24 25; do
-    if ! tmux -S "$check_socket" set-option -pt "$hostile_pane" \
-        @dotfiles_nvim_line "$hostile_cursor" \
-      || ! tmux -S "$check_socket" set-option -pt "$hostile_pane" \
-        @dotfiles_nvim_column "$hostile_cursor" \
-      || ! control_status_left_probe \
-        "$status_client_a" "$hostile_pane" \
-        "$check_tmp/hostile-rapid.txt"; then
-      hostile_rapid_ready=false
-      break
-    fi
-  done
-  if [ "$hostile_rapid_ready" = true ] \
-    && tmux -S "$check_socket" show-options -gv \
-      -t "$hostile_pane" status-left \
-      > "$check_tmp/hostile-job-key-after.txt" 2>/dev/null \
-    && [ "$(status_call_count "$hostile_calls")" -eq 2 ] \
-    && [ "$(status_running_count "$hostile_calls")" -eq 2 ] \
-    && cmp -s "$check_tmp/hostile-job-key-before.txt" \
-      "$check_tmp/hostile-job-key-after.txt"; then
-    pass "cursor updates keep one byte-identical running job per client"
-  else
-    fail "cursor updates restarted or changed a running status job"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ "$task10_hostile_ready" = true ]; then
-  first_argv=""
-  second_argv=""
-  argv_count=0
-  for argv_file in "$hostile_calls"/call-*/argv; do
-    checker_nested_file_is_owned "$argv_file" || continue
-    argv_count=$((argv_count + 1))
-    case "$argv_count" in
-      1) first_argv=$argv_file ;;
-      2) second_argv=$argv_file ;;
-    esac
-  done
-  if [ "$argv_count" -eq 2 ] \
-    && [ -n "$first_argv" ] \
-    && [ -n "$second_argv" ] \
-    && cmp -s "$first_argv" "$second_argv"; then
-    pass "both client-owned jobs use byte-identical helper argv"
-  else
-    fail "client-owned jobs used different helper argv"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ -d "$hostile_calls" ] && [ ! -L "$hostile_calls" ]; then
-  : > "$hostile_release" || task10_hostile_cleanup=false
-  if ! wait_status_running_count "$hostile_calls" 0; then
-    fail "hostile long jobs did not leave the release gate"
-    task10_hostile_ready=false
-    task10_hostile_cleanup=false
-  fi
-else
-  task10_hostile_cleanup=false
-fi
-
-hostile_expected='…#{pid}#[fg=red]'
-if [ "$task10_hostile_ready" = true ] \
-  && wait_control_left_contains \
-    "$status_client_a" "$hostile_pane" "$hostile_expected" \
-    "$check_tmp/hostile-complete-a.txt" \
-  && wait_control_left_contains \
-    "$status_client_b" "$hostile_pane" "$hostile_expected" \
-    "$check_tmp/hostile-complete-b.txt"; then
-  hostile_complete_raw_a=$(capture_field \
-    "$check_tmp/hostile-complete-a.txt" left || true)
-  hostile_complete_raw_b=$(capture_field \
-    "$check_tmp/hostile-complete-b.txt" left || true)
-  hostile_complete_visible_a=$(printf '%s\n' "$hostile_complete_raw_a" |
-    tmux_format_visible)
-  hostile_complete_visible_b=$(printf '%s\n' "$hostile_complete_raw_b" |
-    tmux_format_visible)
-  hostile_long_assertions=true
-  require_job_text_safe "$hostile_complete_raw_a" \
-    "completed client A job leaks no sentinel or helper path" \
-    || hostile_long_assertions=false
-  require_job_text_safe "$hostile_complete_raw_b" \
-    "completed client B job leaks no sentinel or helper path" \
-    || hostile_long_assertions=false
-  require_text_contains "$hostile_complete_visible_a" "$hostile_expected" \
-    "client A hostile branch remains literal within wide cap" \
-    || hostile_long_assertions=false
-  require_text_contains "$hostile_complete_visible_b" "$hostile_expected" \
-    "client B hostile branch remains literal within wide cap" \
-    || hostile_long_assertions=false
-  require_text_contains "$hostile_complete_raw_a" '#{pid}' \
-    "one expansion consumes doubled format hash" \
-    || hostile_long_assertions=false
-  require_text_absent "$hostile_complete_raw_a" '##{pid}' \
-    "format hash is not over-escaped" \
-    || hostile_long_assertions=false
-  require_text_contains "$hostile_complete_raw_a" '##[fg=red]' \
-    "style hash remains escaped for format drawing" \
-    || hostile_long_assertions=false
-  [ "$hostile_long_assertions" = true ] \
-    || task10_hostile_ready=false
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "completed hostile jobs did not converge on exact visible text"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ "$hostile_paths_ready" = true ]; then
-  if [ -d "$hostile_repo" ] && [ ! -L "$hostile_repo" ] \
-    && [ ! -e "$check_tmp/PWNED_MARKER" ] \
-    && [ ! -e "$hostile_repo/PWNED_MARKER" ]; then
-    pass "long hostile branch executed no nested command"
-  else
-    fail "long hostile branch created PWNED_MARKER"
-    task10_hostile_ready=false
-  fi
-fi
-
-hostile_short_gate_started=false
-# shellcheck disable=SC2016  # Literal payload must reach the renderer unchanged.
-short_hostile='#(touch${IFS}X)'
-if [ "$task10_hostile_ready" = true ]; then
-  if wait_status_running_count "$hostile_calls" 0 \
-    && rm -f "$hostile_release" \
-    && tmux -S "$check_socket" set-environment -g \
-      DOTFILES_HOSTILE_BRANCH "$short_hostile" \
-    && sleep 1; then
-    short_call_baseline=$(status_call_count "$hostile_calls")
-    case "$short_call_baseline" in
-      ""|*[!0-9]*)
-        fail "short hostile fixture captured a nondecimal call baseline"
-        task10_hostile_ready=false
-        ;;
-      *)
-        short_expected_calls=$((short_call_baseline + 1))
-        ;;
-    esac
-  else
-    fail "short hostile fixture could not prepare a fresh release gate"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ "$task10_hostile_ready" = true ] \
-  && control_status_left_probe "$status_client_a" "$hostile_pane" \
-    "$check_tmp/hostile-short-start.txt" \
-  && wait_status_gate_counts \
-    "$hostile_calls" "$short_expected_calls" 1; then
-  hostile_short_gate_started=true
-  pass "short hostile job starts exactly once relative to its call baseline"
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "short hostile job did not start exactly once from its baseline"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ -d "$hostile_calls" ] && [ ! -L "$hostile_calls" ]; then
-  : > "$hostile_release" || task10_hostile_cleanup=false
-else
-  task10_hostile_cleanup=false
-fi
-
-if [ "$task10_hostile_ready" = true ] \
-  && [ "$hostile_short_gate_started" = true ] \
-  && wait_control_left_contains \
-    "$status_client_a" "$hostile_pane" "$short_hostile" \
-    "$check_tmp/hostile-short-complete.txt" \
-  && wait_status_running_count "$hostile_calls" 0; then
-  short_complete_raw=$(capture_field \
-    "$check_tmp/hostile-short-complete.txt" left || true)
-  short_complete_visible=$(printf '%s\n' "$short_complete_raw" |
-    tmux_format_visible)
-  hostile_short_assertions=true
-  require_text_contains "$short_complete_visible" "$short_hostile" \
-    "job-shaped branch remains literal" \
-    || hostile_short_assertions=false
-  require_job_text_safe "$short_complete_raw" \
-    "short hostile job leaks no sentinel or helper path" \
-    || hostile_short_assertions=false
-  [ "$hostile_short_assertions" = true ] \
-    || task10_hostile_ready=false
-else
-  if [ "$task10_hostile_ready" = true ]; then
-    fail "short hostile job did not converge on exact visible text"
-  fi
-  task10_hostile_ready=false
-fi
-
-if [ "$hostile_paths_ready" = true ]; then
-  if [ -d "$hostile_repo" ] && [ ! -L "$hostile_repo" ] \
-    && [ ! -e "$check_tmp/X" ] \
-    && [ ! -e "$hostile_repo/X" ]; then
-    pass "literal job-shaped branch text never executed"
-  else
-    fail "literal job-shaped branch text created PWNED_MARKER"
-    task10_hostile_ready=false
-  fi
-fi
-
-if [ -d "$hostile_calls" ] && [ ! -L "$hostile_calls" ]; then
-  : > "$hostile_release" || task10_hostile_cleanup=false
-  wait_status_running_count "$hostile_calls" 0 \
-    || task10_hostile_cleanup=false
-fi
-
-hostile_environment_roundtrip=true
-if [ "$hostile_environment_mutated" = true ]; then
-  for hostile_environment_name in \
-    DOTFILES_HOSTILE_BRANCH \
-    DOTFILES_GIT_CALL_DIR \
-    DOTFILES_REAL_GIT \
-    PATH
-  do
-    restore_tmux_global_environment \
-      "$check_socket" "$hostile_environment_name" \
-      "$check_tmp/hostile-env-$hostile_environment_name-before.txt" \
-      || hostile_environment_roundtrip=false
-  done
-fi
-
-if [ "$hostile_environment_snapshot_ready" = true ]; then
-  for hostile_environment_name in \
-    PATH \
-    DOTFILES_REAL_GIT \
-    DOTFILES_GIT_CALL_DIR \
-    DOTFILES_HOSTILE_BRANCH
-  do
-    if ! capture_tmux_global_environment \
-        "$check_socket" "$hostile_environment_name" \
-        "$check_tmp/hostile-env-$hostile_environment_name-after.txt" \
-      || ! cmp -s \
-        "$check_tmp/hostile-env-$hostile_environment_name-before.txt" \
-        "$check_tmp/hostile-env-$hostile_environment_name-after.txt"; then
-      hostile_environment_roundtrip=false
-    fi
-  done
-fi
-
-hostile_status_roundtrip=true
-if [ "$hostile_status_mutated" = true ]; then
-  tmux -S "$check_socket" set-option -g status-interval \
-    "$hostile_saved_status_interval" \
-    || hostile_status_roundtrip=false
-  tmux -S "$check_socket" set-option -g status \
-    "$hostile_saved_status" \
-    || hostile_status_roundtrip=false
-fi
-
-if [ "$hostile_status_snapshot_ready" = true ]; then
-  if ! tmux -S "$check_socket" show-options -gv \
-      -t "$width_pane" status \
-      > "$check_tmp/hostile-status-after.txt" 2>/dev/null \
-    || ! tmux -S "$check_socket" show-options -gv \
-      -t "$width_pane" status-interval \
-      > "$check_tmp/hostile-status-interval-after.txt" 2>/dev/null \
-    || ! cmp -s "$check_tmp/hostile-status-before.txt" \
-      "$check_tmp/hostile-status-after.txt" \
-    || ! cmp -s "$check_tmp/hostile-status-interval-before.txt" \
-      "$check_tmp/hostile-status-interval-after.txt"; then
-    hostile_status_roundtrip=false
-  fi
-fi
-
-if [ "$hostile_environment_roundtrip" = true ] \
-  && [ "$hostile_status_roundtrip" = true ]; then
-  if [ "$hostile_environment_mutated" = true ] \
-    || [ "$hostile_status_mutated" = true ]; then
-    pass "hostile fixture restored exact global environment and status state"
-  fi
-else
-  fail "hostile fixture did not restore exact global tmux state"
-  task10_hostile_ready=false
-  task10_hostile_cleanup=false
-fi
-
-hostile_cleanup_window=""
-if [ "$hostile_window_created" = true ]; then
-  if [ "$hostile_identity_valid" = true ] \
-    && tmux_window_id_is_exact "$hostile_window" \
-    && [ "$hostile_window" != "$width_window" ]; then
-    hostile_cleanup_window=$hostile_window
-  elif [ "$hostile_window_name_was_absent" = true ]; then
-    hostile_windows_fallback="$check_tmp/hostile-windows-fallback.txt"
-    hostile_window_fallback_result="$check_tmp/hostile-window-fallback.txt"
-    if control_result_path_is_owned "$hostile_windows_fallback" \
-      && control_result_path_is_owned "$hostile_window_fallback_result" \
-      && tmux -S "$check_socket" list-windows \
-        -t "=$status_session_a:" -F '#{window_id}|#{window_name}' \
-        > "$hostile_windows_fallback" 2>/dev/null \
-      && LC_ALL=C awk -F '|' -v expected="$hostile_window_name" '
-        NF != 2 || $1 !~ /^@[0-9]+$/ { invalid = 1; next }
-        $2 == expected {
-          matches++
-          window = $1
-        }
-        END {
-          if (invalid || matches != 1) exit 1
-          print window
-        }
-      ' "$hostile_windows_fallback" \
-        > "$hostile_window_fallback_result"; then
-      hostile_cleanup_window=$(sed -n '1p' \
-        "$hostile_window_fallback_result")
-    fi
-  fi
-
-  if tmux_window_id_is_exact "$hostile_cleanup_window" \
-    && [ "$hostile_cleanup_window" != "$width_window" ] \
-    && tmux -S "$check_socket" kill-window \
-      -t "$hostile_cleanup_window" >/dev/null 2>&1; then
-    hostile_windows_after="$check_tmp/hostile-windows-after.txt"
-    if ! control_result_path_is_owned "$hostile_windows_after" \
-      || ! tmux -S "$check_socket" list-windows \
-        -t "=$status_session_a:" -F '#{window_id}|#{window_name}' \
-        > "$hostile_windows_after" 2>/dev/null \
-      || ! LC_ALL=C awk -F '|' \
-        -v removed="$hostile_cleanup_window" \
-        -v expected="$hostile_window_name" '
-          NF != 2 || $1 !~ /^@[0-9]+$/ { invalid = 1; next }
-          $1 == removed || $2 == expected { found = 1 }
-          END { exit invalid || found }
-        ' "$hostile_windows_after"; then
-      task10_hostile_cleanup=false
-    fi
-  else
-    task10_hostile_cleanup=false
-  fi
+  task10_reload_ready=false
 fi
 
 task10_width_cleanup=true
@@ -14436,7 +13181,6 @@ if [ "$task10_width_cleanup" = true ]; then
   pass "responsive width fixture cleared its snapshot and exact window"
 else
   fail "responsive width fixture did not clean its exact owned state"
-  task10_hostile_ready=false
 fi
 
 main_client_a_pid=$status_client_a_pid
@@ -14471,17 +13215,12 @@ if [ "$main_client_records_ready" = true ] \
   pass "persistent clients stop without touching the private server"
 else
   fail "persistent-client cleanup escaped its ownership boundary"
-  task10_hostile_ready=false
 fi
 
-if [ "$task10_hostile_ready" = true ] \
-  && [ "$task10_hostile_cleanup" = true ] \
+if [ "$task10_reload_ready" = true ] \
   && [ "$task10_width_cleanup" = true ] \
   && [ "$task10_client_cleanup" = true ]; then
-  task10_ready=true
-  pass "responsive rendering native windows reload and hostile job caching are ready"
-else
-  task10_ready=false
+  pass "responsive status, native windows and reload checks passed"
 fi
 
 else
@@ -14600,8 +13339,8 @@ run_interactive_matrix() {
   ask "tmux prefix+v entered vi copy mode and y updated the OSC 52 clipboard"
   ask "tmux showed NORMAL, INSERT, VISUAL, REPLACE, COMMAND, and TERMINAL with the approved colors"
   ask "tmux COPY, RESIZE, and PREFIX overrode the Neovim or application mode in priority order"
-  ask "the Git block showed a clean branch and exact + staged, ~ unstaged, ? untracked, and ! conflicted counts"
-  ask "switching buffers between two repositories changed Git root and project-relative file without stale output"
+  ask "typing stayed responsive in a repository while the tmux status bar refreshed"
+  ask "switching buffers between repositories showed the current project-relative file"
   ask "Neovim unsaved, error, warning, line, and visual-column values updated without adding a second persistent row"
   ask "at 80 columns or wider, local applications showed path and time while SSH and mosh showed time only"
   ask "active, zoom, activity, and bell window states used the approved block colors and markers"
