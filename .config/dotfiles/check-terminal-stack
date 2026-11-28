@@ -9409,11 +9409,11 @@ if [ "$tmux_started" = true ]; then
   tmux_job_redirect='#($HOME/.config/dotfiles/git-summary --tmux-pane #{pane_id} --profile compact > /tmp/pwned)'
 
   require_tmux_status_job_rejected extra-job \
-    "$tmux_legacy_status_job $tmux_job_extra" \
+    "$tmux_job_extra" \
     "tmux job auditor rejects an extra executable job" || true
-  require_tmux_status_job_rejected duplicate-altered \
-    "$tmux_legacy_status_job $tmux_job_fixed_profile" \
-    "tmux job auditor rejects a second unique helper key" || true
+  require_tmux_status_job_rejected fixed-profile \
+    "$tmux_job_fixed_profile" \
+    "tmux job auditor rejects a fixed Git helper profile" || true
   require_tmux_status_job_rejected wrong-path "$tmux_job_wrong_path" \
     "tmux job auditor rejects a different helper path" || true
   require_tmux_status_job_rejected wrong-profile "$tmux_job_wrong_profile" \
@@ -9432,22 +9432,22 @@ if [ "$tmux_started" = true ]; then
     '#(printf(nested(one(two))))' \
     "tmux job auditor parses and rejects a nested-parentheses job" || true
   require_tmux_status_job_rejected triple-hash \
-    "$tmux_legacy_status_job ###(id)" \
+    '###(id)' \
     "tmux job auditor rejects a job hidden behind three hashes" || true
   require_tmux_status_job_rejected quintuple-hash \
-    "$tmux_legacy_status_job #####(id)" \
+    '#####(id)' \
     "tmux job auditor rejects a job hidden behind five hashes" || true
   require_tmux_status_job_rejected unterminated \
-    "$tmux_legacy_status_job #(id" \
+    '#(id' \
     "tmux job auditor rejects an unterminated job" || true
   require_tmux_status_job_rejected raw-published-option \
-    "$tmux_legacy_status_job #(@dotfiles_nvim_path #{@dotfiles_nvim_path})" \
+    '#(@dotfiles_nvim_path #{@dotfiles_nvim_path})' \
     "tmux job auditor rejects a raw published-option job" || true
   require_tmux_status_job_rejected expand-e \
-    "$tmux_legacy_status_job #(printf #{E:@dotfiles_nvim_path})" \
+    '#(printf #{E:@dotfiles_nvim_path})' \
     "tmux job auditor rejects an E-expanded job" || true
   require_tmux_status_job_rejected expand-t \
-    "$tmux_legacy_status_job #(printf #{T:@dotfiles_nvim_path})" \
+    '#(printf #{T:@dotfiles_nvim_path})' \
     "tmux job auditor rejects a T-expanded job" || true
 
   task6_project_block='#{?#{e|>=:#{client_width},40},#[fg=#a9b1d6#,bg=#1A1B26] #{?#{e|>=:#{client_width},120},#{=12:#{b;qh:session_path}},#{?#{e|>=:#{client_width},100},#{=10:#{b;qh:session_path}},#{=8:#{b;qh:session_path}}}} #[default],}'

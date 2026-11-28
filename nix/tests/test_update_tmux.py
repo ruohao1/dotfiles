@@ -295,14 +295,19 @@ class UpdateTmuxTests(unittest.TestCase):
         return subprocess.run(['/bin/sh', str(harness), str(TMUX_AUDIT), str(self.socket)], env=self.env,
                               cwd=self.home, text=True, capture_output=True, timeout=10)
 
-    def test_source_audit_requires_quoted_project_and_exact_modified_predicate(self):
+    def audit_source(self, source):
         harness = self.root / 'source-audit.sh'
         harness.write_text('set -u\n'
                            '. "$1"\n'
                            'tmux_audit_init "$HOME/.config/tmux"\n'
                            'tmux_status_source_is_safe "$2"\n')
-        original = (SOURCE / '.config/tmux/conf/status.conf').read_text()
         candidate = self.root / 'status.conf'
+        candidate.write_text(source)
+        return subprocess.run(['/bin/sh', str(harness), str(TMUX_AUDIT), str(candidate)], env=self.env,
+                              cwd=self.home, text=True, capture_output=True, timeout=10)
+
+    def test_source_audit_requires_quoted_project_and_exact_modified_predicate(self):
+        original = (SOURCE / '.config/tmux/conf/status.conf').read_text()
         mutations = [None,
                      ('#{b;qh:session_path}', '#{b:session_path}'),
                      ('#{b;qh:session_path}', '#{session_path}'),
@@ -310,10 +315,21 @@ class UpdateTmuxTests(unittest.TestCase):
                      ('#{==:#{@dotfiles_nvim_modified},1}', '#{==:#{@dotfiles_nvim_modified},true}')]
         for mutation in mutations:
             with self.subTest(mutation=mutation):
-                candidate.write_text(original if mutation is None else original.replace(mutation[0], mutation[1], 1))
-                result = subprocess.run(['/bin/sh', str(harness), str(TMUX_AUDIT), str(candidate)], env=self.env,
-                                        cwd=self.home, text=True, capture_output=True, timeout=10)
+                source = original if mutation is None else original.replace(*mutation, 1)
+                result = self.audit_source(source)
                 self.assertEqual(result.returncode == 0, mutation is None, result.stdout + result.stderr)
+
+    def test_source_audit_distinguishes_comments_and_literal_text_from_jobs(self):
+        source = (SOURCE / '.config/tmux/conf/status.conf').read_text()
+        source = '# Example job: #(true)\n' + source.replace('set -g status on\n',
+                                                              'set -g status on # Example: #(true)\n')
+        prefix = "set -g status-left '"
+        for text, allowed in [('##(true) ####(true)', True), ('#(true)', False),
+                              ('###(true)', False), ('#####(true)', False),
+                              ('label # inside quotes #(true)', False)]:
+            with self.subTest(text=text):
+                result = self.audit_source(source.replace(prefix, prefix + text + ' ', 1))
+                self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
 
     def test_checker_distinguishes_literal_text_from_executable_status_jobs(self):
         original = self.command('show-options', '-gv', 'status-right')

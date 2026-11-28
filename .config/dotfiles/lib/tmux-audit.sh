@@ -565,6 +565,42 @@ tmux_copy_pipe_and_run_shell_payloads_are_safe() {
   ' "$binding_file"
 }
 
+tmux_status_formats_have_no_jobs() {
+  LC_ALL=C awk -v input="$1" '
+    BEGIN {
+      if (input == "effective") RS = sprintf("%c", 28)
+      single_quote = sprintf("%c", 39)
+    }
+    function before_comment(line,    i, c, quote, in_word) {
+      for (i = 1; i <= length(line); i++) {
+        c = substr(line, i, 1)
+        if (c == "\\" && quote != single_quote) {
+          i++
+          in_word = 1
+          continue
+        }
+        if (quote != "") {
+          if (c == quote) quote = ""
+          continue
+        }
+        if (c == single_quote || c == "\"") quote = c
+        else if (c == "#" && !in_word) return substr(line, 1, i - 1)
+        in_word = (c !~ /[[:space:]]/)
+      }
+      return line
+    }
+    index($0, "#(") {
+      text = (input == "source" ? before_comment($0) : $0)
+      # Each pair of hashes renders one literal hash.
+      if (text ~ /(^|[^#])(##)*#\(/) {
+        print "forbidden executable tmux status job" (input == "source" ? " on line " FNR : "")
+        invalid = 1
+      }
+    }
+    END { exit invalid }
+  '
+}
+
 tmux_status_jobs_are_exact() {
   [ "$#" -eq 2 ] || return 2
   tmux_audit_socket=$1
@@ -592,53 +628,7 @@ tmux_status_jobs_are_exact() {
   printf '%s\034%s\034%s\034%s\034%s\034' \
     "$tmux_audit_left" "$tmux_audit_right" \
     "$tmux_audit_window" "$tmux_audit_current" "$tmux_audit_root" |
-    LC_ALL=C awk '
-      BEGIN {
-        RS = sprintf("%c", 28)
-      }
-      {
-        text = $0
-        cursor = 1
-        while (cursor <= length(text)) {
-          if (substr(text, cursor, 1) != "#") {
-            cursor++
-            continue
-          }
-
-          hashes = 0
-          while (substr(text, cursor + hashes, 1) == "#") hashes++
-          if (substr(text, cursor + hashes, 1) != "(" || hashes % 2 == 0) {
-            cursor += hashes
-            continue
-          }
-          if (hashes != 1) {
-            print "executable tmux status job is hidden behind " hashes " hashes"
-            invalid = 1
-          }
-
-          start = cursor + hashes - 1
-          depth = 1
-          cursor = start + 2
-          while (cursor <= length(text) && depth > 0) {
-            byte = substr(text, cursor, 1)
-            if (byte == "(") depth++
-            else if (byte == ")") depth--
-            cursor++
-          }
-
-          if (depth != 0) {
-            print "unterminated executable tmux status job"
-            invalid = 1
-            next
-          }
-
-          job = substr(text, start, cursor - start)
-          print "forbidden executable tmux status job: " job
-          invalid = 1
-        }
-      }
-      END { exit invalid }
-    '
+    tmux_status_formats_have_no_jobs effective
 }
 
 tmux_status_assignment_manifest_is_exact() {
@@ -804,6 +794,8 @@ tmux_status_source_is_safe() {
     || tmux_status_source_invalid=true
   tmux_status_palette_is_exact "$tmux_status_source" \
     || tmux_status_source_invalid=true
+  tmux_status_formats_have_no_jobs source < "$tmux_status_source" \
+    || tmux_status_source_invalid=true
 
   # shellcheck disable=SC2016  # These are byte-literal tmux format requirements.
   for tmux_status_required_fragment in \
@@ -838,7 +830,6 @@ tmux_status_source_is_safe() {
   done
 
   for tmux_status_forbidden_fragment in \
-    '#(' \
     '#{@dotfiles_nvim_root}' \
     '#{@dotfiles_nvim_path}' \
     '#{pane_current_path}' \
