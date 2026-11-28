@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Use Tree-sitter to highlight Go files in Neovim.
 - Keep Neovim starter commit-graph connectors upright while secondary text
   retains its italic styling.
 - Preserve local Neovim plugin pins during validation. Verify bundled plugin
