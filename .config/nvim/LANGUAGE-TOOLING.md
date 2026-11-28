@@ -24,19 +24,23 @@ A language-server process starts only after Neovim opens a matching buffer.
 In Normal mode, press `gd` on a symbol to jump to its definition. Press `Ctrl-o` to return.
 Without a definition provider, `gd` uses Neovim's built-in local declaration motion.
 
-Install `gopls` with the Go toolchain and add its executable directory to your `PATH`. [Go installation guide](https://go.dev/gopls/)
+Full dotfiles setup provides both `go` and `gopls`. Apt uses `golang-go` and `gopls`.
+Homebrew and Nix use `go` and `gopls`. On Arch, the bootstrap lists both in its `pacman -Syu --needed` command.
+Native package versions depend on the distribution. Use a toolchain and server that support the Go version in your project's `go.mod`.
+
+For a standalone Neovim installation, install Go and run the following command. [Go language server installation](https://go.dev/gopls/)
 
 ```sh
 go install golang.org/x/tools/gopls@latest
 ```
 
-If `GOBIN` is unset, Go installs the executable in `$(go env GOPATH)/bin`.
+Add the directory from `go env GOBIN` to your `PATH`. If it is empty, add `$(go env GOPATH)/bin`.
 The server uses `go.work`, then `go.mod`, then `.git` to find its workspace.
 
 ## Providers
 
 Homebrew and Arch use native packages.
-Debian-family systems use the repository's managed exact-version fallbacks when an existing command is absent or unsatisfactory.
+For the servers in the table below, Debian-family systems use the managed fallbacks when an existing command fails the version or capability checks.
 
 | Platform profile | Bash, JSON, Lua, Python, and YAML | Taplo |
 | --- | --- | --- |
@@ -45,7 +49,6 @@ Debian-family systems use the repository's managed exact-version fallbacks when 
 | Debian-family Linux | Managed Node 24.19.0 with exact npm packages `bash-language-server@5.6.0`, `vscode-langservers-extracted@4.10.0`, `pyright@1.1.411`, and `yaml-language-server@1.24.0`; managed LuaLS 3.19.1 | Exact Taplo 0.10.0 release artifact for x86_64 or ARM64 |
 
 The Debian fallback publishes commands below the managed local-bin boundary only after verified staging and collision checks.
-It does not install language-server packages through apt.
 The Taplo consumer contract requires a stable version 0.10.0 or newer and a working `lsp stdio` subcommand.
 
 ## Taplo Roots and Single Files

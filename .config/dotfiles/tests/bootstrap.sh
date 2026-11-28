@@ -4137,6 +4137,8 @@ require_contains "$linux_output" \
 require_contains "$linux_output" 'manual sudo pacman -Syu --needed' 'pacman plan requires an explicit full upgrade'
 require_contains "$linux_output" 'install upstream herdr' 'pacman plan uses the official Herdr installer'
 for provider in \
+  go \
+  gopls \
   bash-language-server \
   vscode-json-languageserver \
   lua-language-server \
@@ -4158,6 +4160,8 @@ apt_output=$(
     "$bootstrap"
 )
 require_contains "$apt_output" 'install apt git' 'apt plan includes Git'
+require_contains "$apt_output" 'install apt golang-go' 'apt plan includes the Go toolchain'
+require_contains "$apt_output" 'install apt gopls' 'apt plan includes gopls'
 require_contains "$apt_output" 'install apt imagemagick' \
   'apt plan includes ImageMagick'
 require_contains "$apt_output" 'install upstream neovim >=0.12.0' 'apt plan preserves the Neovim version floor'
@@ -4238,6 +4242,8 @@ require_contains "$macos_output" \
 require_excludes "$macos_output" 'bubblewrap' \
   'Homebrew plan excludes the Linux-only Bubblewrap dependency'
 for provider in \
+  go \
+  gopls \
   bash-language-server \
   vscode-langservers-extracted \
   lua-language-server \
@@ -7224,6 +7230,9 @@ if [ "$run_status" -eq 4 ]; then
 else
   fail 'pacman apply stops for the user-managed full upgrade'
 fi
+pacman_missing=$(cat "$test_tmp/pacman-apply.output")
+require_contains "$pacman_missing" ' go ' 'pacman upgrade includes the missing Go toolchain'
+require_contains "$pacman_missing" ' gopls ' 'pacman upgrade includes the missing Go language server'
 if [ ! -e "$pacman_apply_log" ]; then
   pass 'pacman policy stop executes no package command'
 else
@@ -7256,15 +7265,17 @@ require_contains "$brew_apply_commands" 'brew install --cask ghostty' 'Homebrew 
 require_contains "$brew_apply_commands" \
   'uv tool install --force --with pyarrow==25.0.0 --with duckdb==1.5.5 --no-config visidata==3.4' \
   'Homebrew apply installs the exact shared editor tool environment'
-if printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install bash-language-server' \
+if printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install go' \
+  && printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install gopls' \
+  && printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install bash-language-server' \
   && printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install vscode-langservers-extracted' \
   && printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install lua-language-server' \
   && printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install pyright' \
   && printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install taplo' \
   && printf '%s\n' "$brew_apply_commands" | grep -Fqx 'brew install yaml-language-server'; then
-  pass 'Homebrew apply installs all six exact language-server formulae'
+  pass 'Homebrew apply installs Go and all configured language servers'
 else
-  fail 'Homebrew apply installs all six exact language-server formulae'
+  fail 'Homebrew apply installs Go and all configured language servers'
 fi
 
 i3_apt_apply_log=$test_tmp/i3-apt-apply.commands

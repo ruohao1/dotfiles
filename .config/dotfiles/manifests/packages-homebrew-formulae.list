@@ -1,4 +1,6 @@
 git
+go
+gopls
 python
 neovim
 tmux
