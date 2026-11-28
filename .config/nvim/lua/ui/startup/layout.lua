@@ -69,6 +69,11 @@ local function change_tree(changes, limit)
   for index = 1, limit do
     local change, node = changes[index], root
     local segments = vim.split(change.path, "/", { plain = true })
+    -- Git marks untracked directories with a trailing slash.
+    if segments[#segments] == "" then
+      table.remove(segments)
+      segments[#segments] = segments[#segments] .. "/"
+    end
     for depth, segment in ipairs(segments) do
       if not node.children[segment] then
         local child = { name = sanitize(segment), children = {}, order = {} }
@@ -106,10 +111,10 @@ local function change_tree(changes, limit)
         rows[#rows + 1] = {
           unit(change.xy .. " ", status_highlight(change)),
           unit(prefix .. connector, "Comment"),
-          unit(name, "Normal"),
+          unit(name, vim.endswith(change.path, "/") and "Directory" or "Normal"),
         }
       else
-        rows[#rows + 1] = text_line(prefix .. connector .. name .. "/", "Directory")
+        rows[#rows + 1] = text_line("   " .. prefix .. connector .. name .. "/", "Directory")
       end
       visit(child, prefix .. (last and "   " or "│  "))
     end
@@ -154,7 +159,7 @@ local function repository_panel(view, budget)
           seen = seen + 1
         end
         rows[#rows + 1] = {
-          unit(entry.graph or "", "Comment"),
+          unit(entry.graph or "", "MiniStarterGitGraph"),
           unit(entry.oid and (" " .. entry.oid .. " ") or "", "Identifier"),
           unit(entry.subject or "", "Normal"),
         }

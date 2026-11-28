@@ -61,6 +61,33 @@ local repository = {
   counts = { total = 0 },
   history = { { graph = "*", oid = "abcdef1", subject = "First commit" } },
 }
+local directories = vim.deepcopy(repository)
+directories.changes = {
+  { path = "projects/demo/", xy = "??", kind = "untracked" },
+  { path = "projects/readme", xy = ".M", kind = "modified" },
+  { path = "vendor/", xy = "??", kind = "untracked" },
+}
+directories.counts.total = #directories.changes
+local _, directory_lines = compose(directories, 116, 30)
+local change_rows = {}
+local panel_column
+for _, line in ipairs(directory_lines) do
+  if panel_column then
+    if line:find("commits ·", 1, true) then
+      break
+    end
+    change_rows[#change_rows + 1] = line:sub(panel_column)
+  else
+    panel_column = line:find("Changes", 1, true)
+  end
+end
+eq(change_rows, {
+  "   ├─ projects/",
+  "?? │  ├─ demo/",
+  ".M │  └─ readme",
+  "?? └─ vendor/",
+}, "directory and file status rows")
+
 local _, wide = compose(repository, 116, 30)
 local wide_text = table.concat(wide, "\n")
 assert(wide_text:find("Working tree clean", 1, true), "clean state missing")

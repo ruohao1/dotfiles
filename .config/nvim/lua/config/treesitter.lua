@@ -2,6 +2,7 @@ local M = {}
 
 local declared_languages = {
   "bash",
+  "go",
   "html",
   "json",
   "lua",
