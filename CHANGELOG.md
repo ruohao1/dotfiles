@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Use Tree-sitter to highlight Go files in Neovim.
+- Show each untracked directory and its Git status on one row in the Neovim starter.
 - Keep Neovim starter commit-graph connectors upright while secondary text
   retains its italic styling.
 - Preserve local Neovim plugin pins during validation. Verify bundled plugin
