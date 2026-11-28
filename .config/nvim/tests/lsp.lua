@@ -91,20 +91,17 @@ local ok, failure = xpcall(function()
   exact_keys(registry, { "servers", "setup" }, "LSP registry exports")
   eq(
     registry.servers(),
-    { "bashls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" },
+    { "bashls", "gopls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" },
     "exact enabled-server allowlist"
   )
 
   local copied_servers = registry.servers()
-  copied_servers[1] = "not_bashls"
-  copied_servers[2] = "not_jsonls"
-  copied_servers[3] = "not_lua_ls"
-  copied_servers[4] = "not_pyright"
-  copied_servers[5] = "not_taplo"
-  copied_servers[6] = "not_yamlls"
+  for index, server in ipairs(copied_servers) do
+    copied_servers[index] = "not_" .. server
+  end
   eq(
     registry.servers(),
-    { "bashls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" },
+    { "bashls", "gopls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" },
     "server allowlist defensive copy"
   )
 
@@ -119,7 +116,7 @@ local ok, failure = xpcall(function()
   assert(setup_ok, setup_failure)
   eq(
     enable_calls,
-    { { "bashls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" } },
+    { { "bashls", "gopls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" } },
     "registry setup delegates exactly once"
   )
 
@@ -217,7 +214,7 @@ local ok, failure = xpcall(function()
   assert(vim.lsp.is_enabled("pyright"), "pyright must remain enabled")
   assert(vim.lsp.is_enabled("taplo"), "taplo must remain enabled")
   assert(vim.lsp.is_enabled("yamlls"), "yamlls must remain enabled")
-  for _, name in ipairs({ "bashls", "jsonls", "pyright", "taplo", "yamlls" }) do
+  for _, name in ipairs({ "bashls", "gopls", "jsonls", "pyright", "taplo", "yamlls" }) do
     assert(
       #vim.lsp.get_clients({ name = name, _uninitialized = true }) == 0,
       "LuaLS test must not start " .. name
@@ -253,7 +250,7 @@ local ok, failure = xpcall(function()
   eq(vim.fs.normalize(client.root_dir), vim.fs.normalize(live_project), "LuaLS live root")
   eq(client.config.settings, expected_neovim_settings, "LuaLS live initialized settings")
   eq(client.settings, expected_neovim_settings, "LuaLS live documented settings")
-  for _, name in ipairs({ "bashls", "jsonls", "pyright", "taplo", "yamlls" }) do
+  for _, name in ipairs({ "bashls", "gopls", "jsonls", "pyright", "taplo", "yamlls" }) do
     assert(
       #vim.lsp.get_clients({ name = name, _uninitialized = true }) == 0,
       "Lua buffer must not start " .. name
@@ -277,10 +274,60 @@ local ok, failure = xpcall(function()
   end, 25)
 
   assert(has_error, "invalid Lua fixture must produce an error diagnostic")
+
+  vim.cmd.enew()
+  vim.bo.buftype = "nofile"
+  vim.bo.bufhidden = "wipe"
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "int answer;", "", "answer = 1;" })
+  vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  vim.api.nvim_feedkeys("gd", "mx", false)
+  eq(vim.api.nvim_win_get_cursor(0), { 1, 4 }, "gd keeps the native declaration motion without LSP")
+
+  if vim.fn.executable("gopls") == 1 then
+    local go_root = vim.fs.joinpath(fixture_root, "go")
+    assert(vim.fn.mkdir(go_root) == 1)
+    local use = vim.fs.joinpath(go_root, "use.go")
+    local definition = vim.fs.joinpath(go_root, "answer.go")
+    assert(
+      vim.fn.writefile({ "module example.test/navigation", "", "go 1.22" }, go_root .. "/go.mod")
+        == 0
+    )
+    assert(vim.fn.writefile({ "package navigation", "", "var _ = Answer()" }, use) == 0)
+    assert(
+      vim.fn.writefile({ "package navigation", "", "func Answer() int { return 42 }" }, definition)
+        == 0
+    )
+    vim.cmd.edit(vim.fn.fnameescape(use))
+    vim.cmd.setfiletype("go")
+    cleanup_buffers[#cleanup_buffers + 1] = vim.api.nvim_get_current_buf()
+    assert(
+      vim.wait(30000, function()
+        return #vim.lsp.get_clients({
+          bufnr = 0,
+          name = "gopls",
+          method = "textDocument/definition",
+        }) == 1
+      end),
+      "gopls must attach with definition support"
+    )
+    cleanup_clients[#cleanup_clients + 1] = vim.lsp.get_clients({ bufnr = 0, name = "gopls" })[1]
+    vim.api.nvim_win_set_cursor(0, { 3, 8 })
+    vim.api.nvim_feedkeys("gd", "mx", false)
+    assert(
+      vim.wait(30000, function()
+        return vim.api.nvim_buf_get_name(0) == definition
+      end),
+      "gd must open the Go declaration in the other file"
+    )
+    eq(vim.api.nvim_win_get_cursor(0), { 3, 5 }, "gd lands on the declared symbol")
+    cleanup_buffers[#cleanup_buffers + 1] = vim.api.nvim_get_current_buf()
+    vim.api.nvim_feedkeys(vim.keycode("<C-o>"), "nx", false)
+    eq(vim.api.nvim_buf_get_name(0), use, "Ctrl-o returns to the Go call")
+  end
 end, debug.traceback)
 
 local clients_removed, cleanup_result = clean_fixture()
-for _, name in ipairs({ "bashls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" }) do
+for _, name in ipairs({ "bashls", "gopls", "jsonls", "lua_ls", "pyright", "taplo", "yamlls" }) do
   if vim.lsp.is_enabled(name) then
     vim.lsp.enable(name, false)
   end
