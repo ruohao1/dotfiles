@@ -9,14 +9,29 @@ Every server command resolves through `PATH` so the same editor files work acros
 | Language | Native config | Executable command | Filetypes |
 | --- | --- | --- | --- |
 | Bash and POSIX shell | `lsp/bashls.lua` | `bash-language-server start` | `bash`, `sh` |
+| Go | `lsp/gopls.lua` | `gopls` | `go`, `gomod`, `gowork`, `gotmpl` |
 | JSON | `lsp/jsonls.lua` | `vscode-json-language-server --stdio` | `json`, `jsonc` |
 | Lua | `lsp/lua_ls.lua` | `lua-language-server` | `lua` |
 | Python | `lsp/pyright.lua` | `pyright-langserver --stdio` | `python` |
 | TOML | `lsp/taplo.lua` | `taplo lsp stdio` | `toml` |
 | YAML | `lsp/yamlls.lua` | `yaml-language-server --stdio` | YAML variants configured in `lsp/yamlls.lua` |
 
-The registry enables all six names lazily.
+The registry enables the listed servers lazily.
 A language-server process starts only after Neovim opens a matching buffer.
+
+## Go to definition
+
+In Normal mode, press `gd` on a symbol to jump to its definition. Press `Ctrl-o` to return.
+Without a definition provider, `gd` uses Neovim's built-in local declaration motion.
+
+Install `gopls` with the Go toolchain and add its executable directory to your `PATH`. [Go installation guide](https://go.dev/gopls/)
+
+```sh
+go install golang.org/x/tools/gopls@latest
+```
+
+If `GOBIN` is unset, Go installs the executable in `$(go env GOPATH)/bin`.
+The server uses `go.work`, then `go.mod`, then `.git` to find its workspace.
 
 ## Providers
 
@@ -94,7 +109,7 @@ Check Neovim's resolved clients and configurations with:
 The ordered registry output must be:
 
 ```text
-bashls, jsonls, lua_ls, pyright, taplo, yamlls
+bashls, gopls, jsonls, lua_ls, pyright, taplo, yamlls
 ```
 
 ## Tests

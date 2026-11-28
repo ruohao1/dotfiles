@@ -6,6 +6,7 @@
 - Show each untracked directory and its Git status on one row in the Neovim starter.
 - Keep Neovim starter commit-graph connectors upright while secondary text
   retains its italic styling.
+- Use `gd` for language-server definitions in Neovim, including Go with `gopls`.
 - Preserve local Neovim plugin pins during validation. Verify bundled plugin
   revisions and sources, and report configured runtime checks as skipped when
   extra local plugins are present. WhichKey tests no longer require unrelated
