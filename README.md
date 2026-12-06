@@ -62,6 +62,22 @@ updates. If you selected a window manager, reload it or start a new desktop
 session. For AeroSpace, enable Karabiner Elements background items and complete
 its macOS permission setup.
 
+### Square for Herdr
+
+If you use the Herdr desktop app, install the Square layout from a local
+Square checkout.
+
+```sh
+dotfiles install-square /path/to/square-checkout
+```
+
+The command uses `~/.config/herdr-app/square-repo` when you omit the path.
+Set `HERDR_APP_HOME` to install into a different Herdr home. The installer
+reports conflicting files so you can keep or reconcile your changes. After
+installation, choose Square in Herdr's layout picker.
+
+### Advanced native options
+
 For scripts or advanced native options, use the existing bootstrap directly:
 
 ```sh
