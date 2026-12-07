@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Confirm close tab",
+  "overlay": { "kind": "dialog", "modal": true, "frame": "none" }
+}

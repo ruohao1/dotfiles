@@ -1,0 +1,16 @@
+{
+  "place": "none",
+  "title": "Spaces",
+  "overlay": {
+    "kind": "dialog",
+    "modal": true,
+    "frame": "none",
+    "width": 0.8,
+    "height": 0.8,
+    "layout": {
+      "id": "spaces-dialog",
+      "type": "block",
+      "content": { "mod": "square-sheet-side", "props": { "list": "spaces" } }
+    }
+  }
+}

@@ -64,18 +64,12 @@ its macOS permission setup.
 
 ### Square for Herdr
 
-On a new machine, run these commands before you first open Herdr. The
-clone requires a GitHub SSH key with access to the private Square repo.
+Native setup installs the Square layout, keybindings, and theme in
+`~/.config/herdr-app`. If you already installed these dotfiles, run
+**Install or update configuration and tools** to include Square. Open the
+Herdr desktop app and choose **Square** from its layout picker.
 
-```sh
-git clone git@github.com:ruohao1/herdr-square.git "$HOME/.config/herdr-app/square-repo"
-dotfiles install-square
-```
-
-For a checkout in another folder, run `dotfiles install-square /path/to/square-checkout`.
-Set `HERDR_APP_HOME` to install into a different Herdr home. If the installer
-lists conflicting files, back up or reconcile them before retrying. After
-installation, choose Square in Herdr's layout picker.
+The shared files are in [.config/herdr-app](.config/herdr-app).
 
 ### Advanced native options
 

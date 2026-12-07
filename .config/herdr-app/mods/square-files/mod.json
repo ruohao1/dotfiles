@@ -1,0 +1,17 @@
+{
+  "place": "none",
+  "title": "File manager",
+  "link_handlers": [{ "kind": "file", "pattern": ".+" }],
+  "overlay": {
+    "kind": "dialog",
+    "modal": true,
+    "frame": "none",
+    "width": 0.8,
+    "height": 0.8,
+    "layout": {
+      "id": "files-dialog",
+      "type": "block",
+      "content": { "mod": "square-files", "props": { "fileManager": true } }
+    }
+  }
+}

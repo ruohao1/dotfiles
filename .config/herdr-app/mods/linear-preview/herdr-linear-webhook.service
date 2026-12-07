@@ -1,0 +1,12 @@
+[Unit]
+Description=Herdr Linear webhook receiver
+
+[Service]
+ExecStart=/usr/bin/python3 -B "%h/.config/herdr-app/mods/linear-preview/webhook.py" serve "%h/.config/herdr-app"
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

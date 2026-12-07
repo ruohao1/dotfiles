@@ -3,6 +3,7 @@
 .config/ghostty/config.ghostty
 .config/ghostty/platform-linux.ghostty
 .config/herdr
+.config/herdr-app
 .config/nvim
 .config/tmux/conf/keys.conf
 .config/tmux/conf/options.conf

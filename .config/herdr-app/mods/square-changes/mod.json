@@ -1,0 +1,11 @@
+{
+  "place": "none",
+  "title": "Changes",
+  "overlay": {
+    "kind": "dialog",
+    "modal": true,
+    "frame": "none",
+    "width": 0.8,
+    "height": 0.8
+  }
+}

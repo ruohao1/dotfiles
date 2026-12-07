@@ -14,21 +14,6 @@ if [ "$#" -eq 0 ]; then
   exec /bin/sh "$HOME/.config/dotfiles/setup"
 fi
 
-if [ "$1" = install-square ]; then
-  shift
-  if [ "$#" -gt 1 ]; then
-    printf '%s\n' 'Usage: dotfiles install-square [path-to-checkout]' >&2
-    exit 2
-  fi
-  square_checkout=${1:-${HERDR_APP_HOME:-$HOME/.config/herdr-app}/square-repo}
-  if [ ! -f "$square_checkout/install.py" ]; then
-    printf '%s\n' "dotfiles: Square checkout not found at $square_checkout" \
-      'Pass its path to dotfiles install-square.' >&2
-    exit 1
-  fi
-  exec python3 -- "$square_checkout/install.py"
-fi
-
 if [ ! -d "$HOME/.cfg" ]; then
   printf '%s\n' "dotfiles: repository metadata not found at $HOME/.cfg" >&2
   exit 1
