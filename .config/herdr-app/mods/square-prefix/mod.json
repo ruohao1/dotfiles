@@ -1,0 +1,4 @@
+{
+  "place": "none",
+  "overlay": { "kind": "popup", "at": { "x": 8, "y": 8 }, "frame": "none", "width": 2, "height": 2 }
+}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 92">
+  <rect width="144" height="92" fill="black"/>
+  <rect width="144" height="92" fill="white" opacity=".11"/>
+  <path fill="white" opacity=".18" d="M6 16h26V4h29v12h77v68H6z"/>
+  <path fill="none" stroke="black" opacity=".45" d="M72 16v68m0-34h66"/>
+  <rect x="6" y="5" width="22" height="9" fill="white" opacity=".16"/>
+  <g fill="white" opacity=".5">
+    <path d="M8 8h4v4H8zm6 1h7v2h-7zm9 0h3l-1.5 2zM37 9h18v2H37zm29 0h10v2H66zm54 0h8v2h-8zm12 0h5v2h-5zM14 23h26v2H14zm64 0h23v2H78zm0 33h24v2H78z"/>
+  </g>
+  <path fill="white" opacity=".28" d="M15 32h35v2H15zm0 6h29v2H15zm0 6h37v2H15zm63-12h28v2H78zm0 6h21v2H78zm0 26h35v2H78zm0 6h22v2H78z"/>
+</svg>

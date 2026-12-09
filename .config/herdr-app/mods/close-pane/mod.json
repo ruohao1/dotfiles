@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Confirm close pane",
+  "overlay": { "kind": "dialog", "frame": "none", "width": 360, "height": 148 }
+}

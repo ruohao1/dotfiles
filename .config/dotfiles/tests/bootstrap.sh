@@ -7871,6 +7871,8 @@ cp "$workspace_root/Library/Application Support/com.mitchellh.ghostty/config.gho
 cp "$workspace_root/Library/LaunchAgents/dev.ruohao.tmux-workspace.plist" \
   "$fixture_work/Library/LaunchAgents/dev.ruohao.tmux-workspace.plist"
 printf '%s\n' 'fixture nvim' >"$fixture_work/.config/nvim/init.lua"
+mkdir -p "$fixture_work/.config/herdr-app/layouts"
+printf '%s\n' 'fixture square' >"$fixture_work/.config/herdr-app/layouts/square.json"
 printf '%s\n' 'fixture tmux' >"$fixture_work/.config/tmux/tmux.conf"
 printf '%s\n' 'fixture linux' >"$fixture_work/.config/tmux/conf/platform/linux.conf"
 printf '%s\n' 'fixture macos' >"$fixture_work/.config/tmux/conf/platform/macos.conf"
@@ -8520,11 +8522,13 @@ transaction_home=$test_tmp/transaction-home
 transaction_state=$test_tmp/transaction-state
 transaction_service_log=$test_tmp/transaction-service.commands
 mkdir -p \
+  "$transaction_home/.config/herdr-app" \
   "$transaction_home/.config/nvim" \
   "$transaction_home/.config/systemd/user" \
   "$transaction_home/.config/tmux" \
   "$transaction_home/.local/share"
 printf '%s\n' 'original nvim' >"$transaction_home/.config/nvim/init.lua"
+printf '%s\n' 'local Herdr view' >"$transaction_home/.config/herdr-app/view.json"
 printf '%s\n' 'original service unit' \
   >"$transaction_home/.config/systemd/user/tmux-workspace.service"
 printf '%s\n' 'keep local-only' >"$transaction_home/.config/nvim/local-only.lua"
@@ -8594,6 +8598,12 @@ if [ "$(cat "$transaction_home/.config/nvim/local-only.lua" 2>/dev/null || true)
   pass 'untracked local files under selected directories are preserved'
 else
   fail 'untracked local files under selected directories are preserved'
+fi
+if [ "$(cat "$transaction_home/.config/herdr-app/layouts/square.json" 2>/dev/null || true)" = 'fixture square' ] \
+  && [ "$(cat "$transaction_home/.config/herdr-app/view.json" 2>/dev/null || true)" = 'local Herdr view' ]; then
+  pass 'transactional apply installs Square and preserves the local Herdr view'
+else
+  fail 'transactional apply installs Square and preserves the local Herdr view'
 fi
 if [ "$(cat "$transaction_run/status" 2>/dev/null || true)" = complete ] \
   && [ "$(cat "$transaction_state/dotfiles-bootstrap/latest" 2>/dev/null || true)" = transaction-success ]; then

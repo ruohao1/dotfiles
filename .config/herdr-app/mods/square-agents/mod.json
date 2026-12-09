@@ -1,0 +1,16 @@
+{
+  "place": "none",
+  "title": "Agents",
+  "overlay": {
+    "kind": "dialog",
+    "modal": true,
+    "frame": "none",
+    "width": 0.8,
+    "height": 0.8,
+    "layout": {
+      "id": "agents-dialog",
+      "type": "block",
+      "content": { "mod": "square-sheet-side", "props": { "list": "agents" } }
+    }
+  }
+}
